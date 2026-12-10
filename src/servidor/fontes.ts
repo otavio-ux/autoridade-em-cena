@@ -1,5 +1,7 @@
 import 'server-only';
 import type { Conteudo, Papel, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
+import type { Diagnostico, ResultadoSalvo } from '../nucleo/diagnostico';
+import type { Dimensao, RespostaDeContexto, RespostaDoItem } from '../nucleo/indice';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
 import { modoDePrevia } from './ambiente';
 import { emailDoResend, type EnvioDeEmail } from './email';
@@ -45,6 +47,20 @@ export interface FonteDaSessao {
   sair(): Promise<void>;
   /** Conteúdo da metodologia: o banco entrega só o que a pessoa pode ver. */
   conteudo: FonteDoConteudo;
+  /** Diagnósticos da própria pessoa. */
+  diagnostico: FonteDoDiagnostico;
+}
+
+export interface FonteDoDiagnostico {
+  /** Do mais recente para o mais antigo. */
+  listar(): Promise<Diagnostico[]>;
+  /** Começa um diagnóstico (ou devolve o que está em andamento). */
+  iniciar(conteudoUsado: Record<string, string>): Promise<string>;
+  /** Salva uma resposta; null apaga. */
+  salvarResposta(id: string, codigo: string, valor: RespostaDoItem | RespostaDeContexto | null): Promise<void>;
+  concluir(id: string, resultado: ResultadoSalvo): Promise<void>;
+  /** Ajuste manual do plano; null volta ao plano automático. */
+  escolherPrioridades(id: string, prioridades: Dimensao[] | null): Promise<void>;
 }
 
 /**
@@ -109,6 +125,10 @@ export const RECUSAS_DO_BANCO = [
   'nao_encontrado',
   'versao_nao_encontrada',
   'muitos_itens',
+  'sem_acesso',
+  'codigo_invalido',
+  'resposta_invalida',
+  'prioridades_invalidas',
 ] as const;
 
 export type RecusaDoBanco = (typeof RECUSAS_DO_BANCO)[number];

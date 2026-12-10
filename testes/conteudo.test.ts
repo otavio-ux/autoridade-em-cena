@@ -108,7 +108,9 @@ describe('quem vê o conteúdo', () => {
   });
 
   it('depois da aprovação, o cliente passa a ver só o aprovado', async () => {
-    const ids = await t.linhas<{ id: string }>("select id from public.conteudos where secao = 'diagnostico' and tipo = 'item_pontuavel'");
+    const ids = await t.linhas<{ id: string }>(
+      "select id from public.conteudos where secao = 'diagnostico' and tipo = 'item_pontuavel'",
+    );
     const [aprovados] = await t.como<{ n: number }>(como(autora), 'select public.aprovar_conteudos($1::uuid[]) as n', [
       ids.map((linha) => linha.id),
     ]);
@@ -141,10 +143,13 @@ describe('painel de aprovação', () => {
   });
 
   const item = async (chave: string) => {
-    const [linha] = await t.linhas<{ id: string; versao: number; situacao: string; titulo: string; dados: Record<string, unknown> }>(
-      'select id, versao, situacao, titulo, dados from public.conteudos where chave = $1',
-      [chave],
-    );
+    const [linha] = await t.linhas<{
+      id: string;
+      versao: number;
+      situacao: string;
+      titulo: string;
+      dados: Record<string, unknown>;
+    }>('select id, versao, situacao, titulo, dados from public.conteudos where chave = $1', [chave]);
     return linha!;
   };
 
@@ -152,7 +157,12 @@ describe('painel de aprovação', () => {
     await t.linhas("update public.perfis set nome = 'Pessoa da Equipe' where email = 'equipe@exemplo.com'");
     const antes = await item('I1');
     const dados = { ...antes.dados, texto: 'Consigo explicar o valor que entrego, além do cargo.' };
-    await t.como(como(equipe), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, false)', [antes.id, antes.versao, antes.titulo, dados]);
+    await t.como(como(equipe), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, false)', [
+      antes.id,
+      antes.versao,
+      antes.titulo,
+      dados,
+    ]);
     const depois = await item('I1');
     expect(depois).toMatchObject({ versao: antes.versao + 1, situacao: 'aguardando_aprovacao', dados });
     const historico = await t.como<{ versao: number; acao: string; alterado_por: string | null }>(
@@ -181,16 +191,30 @@ describe('painel de aprovação', () => {
   it('restaurar uma versão antiga cria uma versão nova, aguardando aprovação', async () => {
     const original = await item('N1');
     const editado = { ...original.dados, texto: 'Texto provisório.' };
-    await t.como(como(autora), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, true)', [original.id, original.versao, original.titulo, editado]);
+    await t.como(como(autora), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, true)', [
+      original.id,
+      original.versao,
+      original.titulo,
+      editado,
+    ]);
     const aprovado = await item('N1');
     expect(aprovado).toMatchObject({ situacao: 'aprovado', dados: editado });
     await t.como(como(equipe), 'select public.restaurar_versao($1, $2, $3)', [original.id, aprovado.versao, original.versao]);
-    expect(await item('N1')).toMatchObject({ situacao: 'aguardando_aprovacao', dados: original.dados, versao: aprovado.versao + 1 });
+    expect(await item('N1')).toMatchObject({
+      situacao: 'aguardando_aprovacao',
+      dados: original.dados,
+      versao: aprovado.versao + 1,
+    });
   });
 
   it('salvar e aprovar de uma vez registra a aprovação', async () => {
     const antes = await item('LAB01');
-    await t.como(como(autora), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, true)', [antes.id, antes.versao, antes.titulo, antes.dados]);
+    await t.como(como(autora), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, true)', [
+      antes.id,
+      antes.versao,
+      antes.titulo,
+      antes.dados,
+    ]);
     const [linha] = await t.linhas<{ situacao: string; aprovado_por: string; aprovado: boolean }>(
       'select situacao, aprovado_por, aprovado_em is not null as aprovado from public.conteudos where id = $1',
       [antes.id],
@@ -200,10 +224,20 @@ describe('painel de aprovação', () => {
 
   it('recusa salvar sobre uma versão que outra pessoa já alterou', async () => {
     const antes = await item('FICHA01');
-    await t.como(como(autora), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, false)', [antes.id, antes.versao, antes.titulo, antes.dados]);
+    await t.como(como(autora), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, false)', [
+      antes.id,
+      antes.versao,
+      antes.titulo,
+      antes.dados,
+    ]);
     expect(
       await erroDe(() =>
-        t.como(como(autora), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, false)', [antes.id, antes.versao, antes.titulo, antes.dados]),
+        t.como(como(autora), 'select public.salvar_conteudo($1, $2, $3, $4::jsonb, false)', [
+          antes.id,
+          antes.versao,
+          antes.titulo,
+          antes.dados,
+        ]),
       ),
     ).toContain('conflito_de_versao');
   });
@@ -235,7 +269,10 @@ describe('painel de aprovação', () => {
   });
 
   it('as listas do servidor definem os papéis, nos dois sentidos', async () => {
-    await t.como(servidor, "select public.sincronizar_papeis(array['cliente@exemplo.com'], array['autora@exemplo.com', 'cliente@exemplo.com'])");
+    await t.como(
+      servidor,
+      "select public.sincronizar_papeis(array['cliente@exemplo.com'], array['autora@exemplo.com', 'cliente@exemplo.com'])",
+    );
     const papeis = await t.linhas<{ email: string; papel: string }>('select email, papel from public.perfis order by email');
     expect(papeis).toEqual([
       { email: 'autora@exemplo.com', papel: 'equipe' },
@@ -243,8 +280,8 @@ describe('painel de aprovação', () => {
       { email: 'equipe@exemplo.com', papel: 'cliente' },
       { email: 'teste@exemplo.com', papel: 'cliente' },
     ]);
-    expect(
-      await erroDe(() => t.como(como(cliente), "select public.sincronizar_papeis(array['x'], array['y'])")),
-    ).toContain('permission denied');
+    expect(await erroDe(() => t.como(como(cliente), "select public.sincronizar_papeis(array['x'], array['y'])"))).toContain(
+      'permission denied',
+    );
   });
 });

@@ -13,6 +13,9 @@ export const MARCA = {
  */
 export const FASE_PUBLICADA = 1;
 
+/** Páginas de fases seguintes que já funcionam: a fase 2 entra no ar por partes. */
+export const PAGINAS_ADIANTADAS: ReadonlySet<string> = new Set(['/meu-diagnostico']);
+
 export const NOMES_DAS_FASES: Record<number, string> = {
   1: 'Estrutura e identidade',
   2: 'Personalização',

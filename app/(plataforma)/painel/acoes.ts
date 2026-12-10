@@ -31,7 +31,8 @@ function mensagemDaFalha(erro: unknown, acao: string): string {
   if (recusa === 'conflito_de_versao') {
     return 'Este item mudou enquanto você editava: outra pessoa salvou uma versão nova. Copie o que escreveu, abra a versão atual e refaça a mudança.';
   }
-  if (recusa === 'so_a_autora_aprova' || recusa === 'so_a_autora_devolve') return 'Só a Aliny aprova ou retira a aprovação do conteúdo.';
+  if (recusa === 'so_a_autora_aprova' || recusa === 'so_a_autora_devolve')
+    return 'Só a Aliny aprova ou retira a aprovação do conteúdo.';
   if (recusa === 'nao_encontrado' || recusa === 'versao_nao_encontrada') return 'Não encontramos este item ou esta versão.';
   console.warn(`painel: falha ao ${acao} (${erro instanceof Error ? erro.message : 'desconhecida'})`);
   return 'Não conseguimos salvar agora. Tente de novo em alguns minutos.';
@@ -57,7 +58,8 @@ export async function salvarConteudoAcao(_anterior: EstadoDoFormulario, dados: F
   try {
     const atual = await fonte.conteudo.item(id);
     if (!atual) return { situacao: 'erro', mensagem: 'Não encontramos este item.' };
-    if (atual.versao !== versao) return { situacao: 'erro', mensagem: mensagemDaFalha(new FalhaNoBanco('versao', 'conflito_de_versao'), 'salvar') };
+    if (atual.versao !== versao)
+      return { situacao: 'erro', mensagem: mensagemDaFalha(new FalhaNoBanco('versao', 'conflito_de_versao'), 'salvar') };
 
     const edicao = aplicarEdicao(atual.dados, (nome) => texto(dados, nome));
     if (!edicao.ok) return { situacao: 'erro', mensagem: edicao.erro };

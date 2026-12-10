@@ -4,6 +4,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 import type { Conteudo, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
+import { lerRespostas, RESULTADO_SALVO, type Diagnostico } from '../nucleo/diagnostico';
+import { DIMENSOES } from '../nucleo/indice';
 import { LIMITES_DA_ENTRADA } from '../nucleo/entrada';
 import { lerChaveSecreta, lerSupabase } from './ambiente';
 import {
@@ -12,6 +14,7 @@ import {
   type Acesso,
   type FonteDaSessao,
   type FonteDoConteudo,
+  type FonteDoDiagnostico,
   type FonteDoServidor,
   type Perfil,
   type RecusaDoBanco,
@@ -203,6 +206,72 @@ function fonteDoConteudoDoSupabase(supabase: SupabaseClient): FonteDoConteudo {
   };
 }
 
+const DIAGNOSTICO = z.object({
+  id: z.string(),
+  conteudo_usado: z.record(z.string(), z.unknown()),
+  respostas: z.record(z.string(), z.unknown()),
+  resultado: z.unknown().nullable(),
+  prioridades_escolhidas: z.array(z.enum(DIMENSOES)).nullable(),
+  iniciado_em: z.string(),
+  atualizado_em: z.string(),
+  concluido_em: z.string().nullable(),
+});
+
+function paraDiagnostico(linha: unknown): Diagnostico {
+  const lido = DIAGNOSTICO.parse(linha);
+  const resultado = lido.resultado === null ? null : RESULTADO_SALVO.safeParse(lido.resultado);
+  return {
+    id: lido.id,
+    conteudoUsado: Object.fromEntries(
+      Object.entries(lido.conteudo_usado).filter((par): par is [string, string] => typeof par[1] === 'string'),
+    ),
+    respostas: lerRespostas(lido.respostas),
+    resultado: resultado?.success ? resultado.data : null,
+    prioridadesEscolhidas: lido.prioridades_escolhidas,
+    iniciadoEm: lido.iniciado_em,
+    atualizadoEm: lido.atualizado_em,
+    concluidoEm: lido.concluido_em,
+  };
+}
+
+function fonteDoDiagnosticoDoSupabase(supabase: SupabaseClient): FonteDoDiagnostico {
+  return {
+    async listar() {
+      const { data, error } = await supabase
+        .from('diagnosticos')
+        .select('id, conteudo_usado, respostas, resultado, prioridades_escolhidas, iniciado_em, atualizado_em, concluido_em')
+        .order('iniciado_em', { ascending: false })
+        .limit(24);
+      if (error) throw falha('diagnostico_listar', error);
+      return (data ?? []).map(paraDiagnostico);
+    },
+
+    async iniciar(conteudoUsado) {
+      const { data, error } = await supabase.rpc('iniciar_diagnostico', { p_conteudo_usado: conteudoUsado });
+      if (error) throw falha('diagnostico_iniciar', error);
+      return z.string().parse(data);
+    },
+
+    async salvarResposta(id, codigo, valor) {
+      if (!ID.test(id)) throw new FalhaNoBanco('diagnostico_id', 'nao_encontrado');
+      const { error } = await supabase.rpc('salvar_resposta_do_diagnostico', { p_id: id, p_codigo: codigo, p_valor: valor });
+      if (error) throw falha('diagnostico_resposta', error);
+    },
+
+    async concluir(id, resultado) {
+      if (!ID.test(id)) throw new FalhaNoBanco('diagnostico_id', 'nao_encontrado');
+      const { error } = await supabase.rpc('concluir_diagnostico', { p_id: id, p_resultado: resultado });
+      if (error) throw falha('diagnostico_concluir', error);
+    },
+
+    async escolherPrioridades(id, prioridades) {
+      if (!ID.test(id)) throw new FalhaNoBanco('diagnostico_id', 'nao_encontrado');
+      const { error } = await supabase.rpc('escolher_prioridades_do_diagnostico', { p_id: id, p_prioridades: prioridades });
+      if (error) throw falha('diagnostico_prioridades', error);
+    },
+  };
+}
+
 export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
   // Ler os cookies primeiro marca a página como dinâmica (nunca pré-montada na publicação).
   const loja = await cookies();
@@ -313,6 +382,7 @@ export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
     },
 
     conteudo: fonteDoConteudoDoSupabase(supabase),
+    diagnostico: fonteDoDiagnosticoDoSupabase(supabase),
   };
 }
 

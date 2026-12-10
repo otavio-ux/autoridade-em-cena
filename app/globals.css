@@ -229,6 +229,56 @@
     box-shadow: inset 0 0 0 1px var(--color-vinho);
   }
 
+  /* Opção de resposta (diagnóstico): a linha inteira é clicável; escolhida, ganha borda vinho. */
+  .opcao {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+    min-height: 3rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--color-cinza-claro);
+    border-radius: var(--radius-sutil);
+    cursor: pointer;
+    line-height: 1.45;
+  }
+
+  .opcao:hover {
+    border-color: var(--color-cinza);
+  }
+
+  .opcao:has(input:checked) {
+    border-color: var(--color-vinho);
+    box-shadow: inset 0 0 0 1px var(--color-vinho);
+  }
+
+  .opcao:has(input:focus-visible) {
+    outline: 2px solid var(--color-vinho);
+    outline-offset: 2px;
+  }
+
+  /* Botão de escolha única em forma de losango, como as marcas de palco. */
+  .losango {
+    appearance: none;
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin: 0.3125rem 0.1875rem 0;
+    transform: rotate(45deg);
+    border: 1px solid var(--color-cinza);
+    background-color: var(--color-marfim);
+    cursor: pointer;
+  }
+
+  .losango:checked {
+    border-color: var(--color-vinho);
+    background-color: var(--color-vinho);
+  }
+
+  .losango:focus-visible,
+  .opcao .marcador:focus-visible {
+    outline: none;
+  }
+
   /* Gaveta do menu no celular: abre de cima, ocupando a tela. */
   .gaveta {
     margin: 0;

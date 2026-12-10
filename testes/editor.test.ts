@@ -68,11 +68,25 @@ describe('editor do conteúdo', () => {
     const dados = item('I1');
     const resultado = aplicarEdicao(
       dados,
-      enviar(new Map([['c.codigo', 'X9'], ['c.dimensao', 'Outra'], ['c.campoNovo', 'invasão']])),
+      enviar(
+        new Map([
+          ['c.codigo', 'X9'],
+          ['c.dimensao', 'Outra'],
+          ['c.campoNovo', 'invasão'],
+        ]),
+      ),
     );
     expect(resultado).toEqual({ ok: true, dados });
     const faixas = item('faixas');
-    const tentativa = aplicarEdicao(faixas, enviar(new Map([['c.faixas.0.de', '5'], ['c.faixas.0.ate', '99']])));
+    const tentativa = aplicarEdicao(
+      faixas,
+      enviar(
+        new Map([
+          ['c.faixas.0.de', '5'],
+          ['c.faixas.0.ate', '99'],
+        ]),
+      ),
+    );
     expect(tentativa).toEqual({ ok: true, dados: faixas });
   });
 
@@ -81,7 +95,12 @@ describe('editor do conteúdo', () => {
     const [primeira, segunda, terceira] = dados.perguntas;
     const resultado = aplicarEdicao(
       dados,
-      enviar(new Map([['c.perguntas.1', ''], ['c.perguntas.+', 'Que pessoa marcou o começo da sua trajetória?']])),
+      enviar(
+        new Map([
+          ['c.perguntas.1', ''],
+          ['c.perguntas.+', 'Que pessoa marcou o começo da sua trajetória?'],
+        ]),
+      ),
     );
     expect(resultado).toEqual({
       ok: true,

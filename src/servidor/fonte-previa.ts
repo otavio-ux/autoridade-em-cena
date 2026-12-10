@@ -10,9 +10,19 @@ import {
   type RotuloEditorial,
   type VersaoDoConteudo,
 } from '../nucleo/conteudo';
+import type { Diagnostico } from '../nucleo/diagnostico';
+import { ehRespostaDoItem, limparRespostaDeContexto } from '../nucleo/indice';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
 import { COOKIE_DA_PREVIA, modoDePrevia } from './ambiente';
-import { FalhaNoBanco, type Acesso, type FonteDaSessao, type FonteDoConteudo, type FonteDoServidor, type Perfil } from './fontes';
+import {
+  FalhaNoBanco,
+  type Acesso,
+  type FonteDaSessao,
+  type FonteDoConteudo,
+  type FonteDoDiagnostico,
+  type FonteDoServidor,
+  type Perfil,
+} from './fontes';
 
 /**
  * Prévia local: uma pessoa de teste guardada na memória do processo, para
@@ -29,6 +39,7 @@ interface Estado {
   codigos: Map<string, string>;
   conteudos: Conteudo[];
   historico: Map<string, VersaoDoConteudo[]>;
+  diagnosticos: Diagnostico[];
 }
 
 interface ItemDoDocumento {
@@ -60,7 +71,17 @@ function conteudosIniciais(agora: string) {
   const historico = new Map(
     conteudos.map((item): [string, VersaoDoConteudo[]] => [
       item.id,
-      [{ versao: 1, acao: 'importacao', situacao: item.situacao, titulo: item.titulo, dados: item.dados, alteradoEm: agora, alteradoPor: null }],
+      [
+        {
+          versao: 1,
+          acao: 'importacao',
+          situacao: item.situacao,
+          titulo: item.titulo,
+          dados: item.dados,
+          alteradoEm: agora,
+          alteradoPor: null,
+        },
+      ],
     ]),
   );
   return { conteudos, historico };
@@ -93,6 +114,7 @@ function estadoInicial(): Estado {
     etapas: concluidas.map((etapa) => ({ etapa, iniciadaEm: agora.toISOString(), concluidaEm: agora.toISOString() })),
     codigos: new Map(),
     ...conteudosIniciais(agora.toISOString()),
+    diagnosticos: [],
   };
 }
 
@@ -139,7 +161,9 @@ function fonteDoConteudoDaPrevia(logado: () => boolean): FonteDoConteudo {
     },
     async itens({ secao, tipos }) {
       return estado()
-        .conteudos.filter((item) => visivel(item) && (!secao || item.secao === secao) && (!tipos?.length || tipos.includes(item.tipo)))
+        .conteudos.filter(
+          (item) => visivel(item) && (!secao || item.secao === secao) && (!tipos?.length || tipos.includes(item.tipo)),
+        )
         .map((item) => structuredClone(item));
     },
     async item(id) {
@@ -184,7 +208,12 @@ function fonteDoConteudoDaPrevia(logado: () => boolean): FonteDoConteudo {
       if (!podeAprovar(papel())) throw new FalhaNoBanco('previa_so_a_autora', 'so_a_autora_devolve');
       const item = procurar(id);
       if (!item || item.situacao !== 'aprovado') return false;
-      Object.assign(item, { situacao: 'aguardando_aprovacao', aprovadoEm: null, atualizadoEm: new Date().toISOString(), versao: item.versao + 1 });
+      Object.assign(item, {
+        situacao: 'aguardando_aprovacao',
+        aprovadoEm: null,
+        atualizadoEm: new Date().toISOString(),
+        versao: item.versao + 1,
+      });
       registrar(item, 'devolucao');
       return true;
     },
@@ -193,7 +222,9 @@ function fonteDoConteudoDaPrevia(logado: () => boolean): FonteDoConteudo {
       const item = procurar(id);
       if (!item) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
       if (item.versao !== versaoEsperada) throw new FalhaNoBanco('previa_conflito', 'conflito_de_versao');
-      const antiga = estado().historico.get(id)?.find((versao) => versao.versao === versaoAntiga);
+      const antiga = estado()
+        .historico.get(id)
+        ?.find((versao) => versao.versao === versaoAntiga);
       if (!antiga) throw new FalhaNoBanco('previa_versao', 'versao_nao_encontrada');
       Object.assign(item, {
         titulo: antiga.titulo,
@@ -205,6 +236,74 @@ function fonteDoConteudoDaPrevia(logado: () => boolean): FonteDoConteudo {
       });
       registrar(item, 'restauracao');
       return item.versao;
+    },
+  };
+}
+
+/** Imita as funções do banco do diagnóstico (mesmas recusas). */
+function fonteDoDiagnosticoDaPrevia(logado: () => boolean): FonteDoDiagnostico {
+  const exigir = () => {
+    if (!logado()) throw new FalhaNoBanco('previa_sem_sessao');
+  };
+  const doMomento = (id: string, concluido: boolean) => {
+    const diagnostico = estado().diagnosticos.find((item) => item.id === id && (item.concluidoEm !== null) === concluido);
+    if (!diagnostico) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+    return diagnostico;
+  };
+  const marcarEtapa = (concluida: boolean) => {
+    const agora = new Date().toISOString();
+    const etapas = estado().etapas;
+    const registro = etapas.find((etapa) => etapa.etapa === 1);
+    if (!registro) etapas.push({ etapa: 1, iniciadaEm: agora, concluidaEm: concluida ? agora : null });
+    else if (concluida && !registro.concluidaEm) registro.concluidaEm = agora;
+  };
+  return {
+    async listar() {
+      if (!logado()) return [];
+      return structuredClone([...estado().diagnosticos].sort((a, b) => b.iniciadoEm.localeCompare(a.iniciadoEm)));
+    },
+    async iniciar(conteudoUsado) {
+      exigir();
+      const lista = estado().diagnosticos;
+      const emAndamento = lista.find((item) => item.concluidoEm === null);
+      if (emAndamento) return emAndamento.id;
+      const anterior = lista.filter((item) => item.concluidoEm).sort((a, b) => b.concluidoEm!.localeCompare(a.concluidoEm!))[0];
+      const contexto = Object.fromEntries(Object.entries(anterior?.respostas ?? {}).filter(([codigo]) => codigo.startsWith('D')));
+      const agora = new Date().toISOString();
+      const id = `00000000-0000-4000-a000-${String(lista.length + 1).padStart(12, '0')}`;
+      lista.push({
+        id,
+        conteudoUsado,
+        respostas: contexto,
+        resultado: null,
+        prioridadesEscolhidas: null,
+        iniciadoEm: agora,
+        atualizadoEm: agora,
+        concluidoEm: null,
+      });
+      marcarEtapa(false);
+      return id;
+    },
+    async salvarResposta(id, codigo, valor) {
+      exigir();
+      if (!/^(D(0[1-9]|1[0-7])|[INPFA][1-5])$/.test(codigo)) throw new FalhaNoBanco('previa_codigo', 'codigo_invalido');
+      const diagnostico = doMomento(id, false);
+      if (valor === null) delete diagnostico.respostas[codigo];
+      else if (codigo.startsWith('D') ? limparRespostaDeContexto(valor) === null : !ehRespostaDoItem(valor)) {
+        throw new FalhaNoBanco('previa_resposta', 'resposta_invalida');
+      } else diagnostico.respostas[codigo] = structuredClone(valor);
+      diagnostico.atualizadoEm = new Date().toISOString();
+    },
+    async concluir(id, resultado) {
+      exigir();
+      const diagnostico = doMomento(id, false);
+      diagnostico.resultado = structuredClone(resultado);
+      diagnostico.concluidoEm = new Date().toISOString();
+      marcarEtapa(true);
+    },
+    async escolherPrioridades(id, prioridades) {
+      exigir();
+      doMomento(id, true).prioridadesEscolhidas = prioridades ? [...prioridades] : null;
     },
   };
 }
@@ -239,8 +338,8 @@ export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
       estado().perfil.nome = nome;
     },
     async exportarDados() {
-      const { perfil, acesso, etapas } = estado();
-      return { perfil, acessos: [acesso], compras: [], etapas_da_configuracao: etapas };
+      const { perfil, acesso, etapas, diagnosticos } = estado();
+      return { perfil, acessos: [acesso], compras: [], etapas_da_configuracao: etapas, diagnosticos };
     },
     async conferirCodigo(email, codigo) {
       if (estado().codigos.get(email) !== codigo) return 'errado';
@@ -252,6 +351,7 @@ export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
       loja.delete(COOKIE_DA_PREVIA);
     },
     conteudo: fonteDoConteudoDaPrevia(logado),
+    diagnostico: fonteDoDiagnosticoDaPrevia(logado),
   };
 }
 

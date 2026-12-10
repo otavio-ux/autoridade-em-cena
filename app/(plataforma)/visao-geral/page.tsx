@@ -2,12 +2,15 @@ import { Clapperboard, MonitorPlay, Radar, ScrollText, SlidersHorizontal } from 
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { prioridadesDoPlano } from '@/src/nucleo/diagnostico';
+import { faixaDoIndice } from '@/src/nucleo/indice';
 import { montarJornada } from '@/src/nucleo/jornada';
 import { primeiroNome, saudacao } from '@/src/nucleo/textos';
 import { MarcasDoPalco } from '@/src/interface/MarcasDoPalco';
 import { CabecalhoDaPagina, Secao } from '@/src/interface/Pagina';
 import { AcaoDaEtapa } from '@/src/interface/ProximoPasso';
 import { RadarDasDimensoes } from '@/src/interface/RadarDasDimensoes';
+import { lerDiagnosticos } from '@/src/servidor/diagnostico';
 import { fonteDaSessao } from '@/src/servidor/fontes';
 import { exigirPessoa } from '@/src/servidor/sessao';
 
@@ -51,9 +54,15 @@ function Indicador({ titulo, children }: { titulo: string; children: ReactNode }
 export default async function VisaoGeral() {
   const { perfil } = await exigirPessoa();
   const fonte = await fonteDaSessao();
-  const jornada = montarJornada(await fonte.etapas());
+  const [etapas, { conteudo, concluidos }] = await Promise.all([fonte.etapas(), lerDiagnosticos()]);
+  const jornada = montarJornada(etapas);
   const nome = primeiroNome(perfil.nome);
   const proxima = jornada.proxima;
+  const ultimo = concluidos[0] ?? null;
+  const resultado = ultimo?.resultado ?? null;
+  const faixa =
+    resultado?.indice !== null && resultado?.indice !== undefined ? faixaDoIndice(resultado.indice, conteudo.faixas) : null;
+  const prioridade = ultimo ? prioridadesDoPlano(ultimo)[0] : undefined;
 
   return (
     <>
@@ -100,16 +109,44 @@ export default async function VisaoGeral() {
       <Secao id="desenvolvimento" titulo="Seu desenvolvimento">
         <div className="mt-8 grid items-center gap-10 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
           <div className="mx-auto w-full max-w-[17rem] sm:mx-0">
-            <RadarDasDimensoes />
+            <RadarDasDimensoes
+              notas={
+                resultado
+                  ? Object.fromEntries(resultado.dimensoes.map((dimensao) => [dimensao.dimensao, dimensao.notaExibida]))
+                  : undefined
+              }
+            />
           </div>
           <div>
             <Indicador titulo="Índice de Comunicação">
-              Aparece depois do seu diagnóstico, numa escala de 0 a 100, com a nota de cada dimensão.
+              {resultado ? (
+                resultado.indice !== null ? (
+                  <>
+                    <span className="numeral font-semibold">{resultado.indice}</span> de 100
+                    {faixa ? `, ${faixa.nome.charAt(0).toLowerCase()}${faixa.nome.slice(1)}` : ''}
+                    {resultado.provisorio ? ' (provisório)' : ''}.{' '}
+                    <Link href="/meu-diagnostico" className="link">
+                      Ver o resultado
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    Sem Índice na última aplicação: faltaram respostas em alguma dimensão.{' '}
+                    <Link href="/meu-diagnostico" className="link">
+                      Ver o diagnóstico
+                    </Link>
+                  </>
+                )
+              ) : (
+                'Aparece depois do seu diagnóstico, numa escala de 0 a 100, com a nota de cada dimensão.'
+              )}
             </Indicador>
-            <Indicador titulo="Principal objetivo de desenvolvimento">Definido no resultado do diagnóstico.</Indicador>
-            <Indicador titulo="Exercício recomendado">
-              Indicado a partir do diagnóstico, no Laboratório de comunicação.
+            <Indicador titulo="Principal objetivo de desenvolvimento">
+              {prioridade
+                ? `Desenvolver ${prioridade}, a prioridade do seu plano de ação.`
+                : 'Definido no resultado do diagnóstico.'}
             </Indicador>
+            <Indicador titulo="Exercício recomendado">Indicado a partir do diagnóstico, no Laboratório de comunicação.</Indicador>
           </div>
         </div>
       </Secao>
@@ -152,9 +189,7 @@ export default async function VisaoGeral() {
                 <span className="block font-semibold group-hover:underline group-hover:underline-offset-4">
                   Sua IA de Comunicação
                 </span>
-                <span className="block text-[0.9375rem]">
-                  O pacote para configurar a sua IA pessoal no ChatGPT ou no Claude.
-                </span>
+                <span className="block text-[0.9375rem]">O pacote para configurar a sua IA pessoal no ChatGPT ou no Claude.</span>
               </span>
             </Link>
           </li>

@@ -48,10 +48,11 @@ describe('menu', () => {
     }
   });
 
-  it('na fase 1, funcionam Primeiros passos, Visão geral e Minha conta; o resto diz o que vai ter', () => {
+  it('funcionam as páginas da fase 1 e o diagnóstico (adiantado da fase 2); o resto diz o que vai ter', () => {
     expect(PAGINAS.filter((pagina) => estaPublicada(pagina)).map((pagina) => pagina.titulo)).toEqual([
       'Primeiros passos',
       'Visão geral',
+      'Meu diagnóstico',
       'Minha conta',
     ]);
     for (const pagina of PAGINAS.filter((item) => !estaPublicada(item))) {
@@ -81,10 +82,22 @@ describe('jornada dos primeiros passos', () => {
   });
 
   it('sem registros, nada concluído e a etapa 1 é a próxima', () => {
-    const jornada = montarJornada([], 1);
+    const jornada = montarJornada([], 1, new Set());
     expect(jornada).toMatchObject({ concluidas: 0, total: 6, percentual: 0 });
     expect(jornada.proxima?.numero).toBe(1);
     expect(jornada.etapas.map((etapa) => etapa.situacao)).toEqual(Array(6).fill('em-construcao'));
+  });
+
+  it('o diagnóstico já funciona antes do resto da fase 2: a etapa 1 abre, as outras seguem em construção', () => {
+    const jornada = montarJornada([], 1);
+    expect(jornada.etapas.map((etapa) => etapa.situacao)).toEqual([
+      'nao-iniciada',
+      'em-construcao',
+      'em-construcao',
+      'em-construcao',
+      'em-construcao',
+      'em-construcao',
+    ]);
   });
 
   it('usa o progresso salvo: concluídas, em andamento e a próxima', () => {

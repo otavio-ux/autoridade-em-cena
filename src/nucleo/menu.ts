@@ -1,4 +1,4 @@
-import { FASE_PUBLICADA } from './marca';
+import { FASE_PUBLICADA, PAGINAS_ADIANTADAS } from './marca';
 
 /**
  * Menu da área do cliente, na ordem e com os nomes do briefing.
@@ -300,8 +300,8 @@ export function paginaDoMenu(caminho: string): PaginaDoMenu {
   return pagina;
 }
 
-export function estaPublicada(pagina: Pick<PaginaDoMenu, 'fase'>, fase = FASE_PUBLICADA): boolean {
-  return pagina.fase <= fase;
+export function estaPublicada(pagina: Pick<PaginaDoMenu, 'fase' | 'caminho'>, fase = FASE_PUBLICADA): boolean {
+  return pagina.fase <= fase || PAGINAS_ADIANTADAS.has(pagina.caminho);
 }
 
 /** Item do menu aberto: a própria página ou uma página dentro dela. */

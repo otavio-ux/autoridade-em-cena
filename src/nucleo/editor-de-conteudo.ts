@@ -105,8 +105,7 @@ export const LIMITE_DE_TEXTO = 20_000;
 
 type Objeto = Record<string, unknown>;
 
-const ehObjeto = (valor: unknown): valor is Objeto =>
-  typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+const ehObjeto = (valor: unknown): valor is Objeto => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 
 const ehListaDeTextos = (valor: unknown): valor is string[] =>
   Array.isArray(valor) && valor.length > 0 && valor.every((item) => typeof item === 'string');
@@ -150,7 +149,9 @@ function montarValor(chave: string, valor: unknown, caminho: string, rotulo: str
   if (typeof valor === 'string') {
     if (FIXAS.has(chave)) {
       if (chave === 'tipo' && BLOCOS[valor]) return null;
-      return valor ? { tipo: 'fixo', rotulo: chave === 'tipo' ? 'Tipo de resposta' : rotulo, valor: textoFixo(chave, valor) } : null;
+      return valor
+        ? { tipo: 'fixo', rotulo: chave === 'tipo' ? 'Tipo de resposta' : rotulo, valor: textoFixo(chave, valor) }
+        : null;
     }
     return { tipo: 'texto', nome: nomeDoCampo(caminho), rotulo, valor };
   }

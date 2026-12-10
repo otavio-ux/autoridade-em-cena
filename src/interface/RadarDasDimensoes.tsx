@@ -1,11 +1,14 @@
+import { DIMENSOES, type Dimensao } from '../nucleo/indice';
+
 /**
  * Mapa das cinco dimensões da Inteligência de Comunicação (briefing, seção 9).
- * Sem notas, mostra só a grade: as notas chegam com o diagnóstico (fase 2).
- * Só vinho e cinzas, sem preenchimento transparente.
+ * Sem notas, mostra só a grade. Com notas, o contorno em vinho e o valor de
+ * cada dimensão no rótulo; o contorno só aparece com as cinco notas (uma
+ * dimensão sem nota deixaria o desenho enganoso). Sem preenchimento
+ * transparente: só vinho e cinzas.
  */
 
-export const DIMENSOES = ['Identidade', 'Narrativa', 'Performance', 'Influência', 'Autoridade'] as const;
-export type Dimensao = (typeof DIMENSOES)[number];
+export { DIMENSOES, type Dimensao };
 
 const CENTRO = 150;
 const RAIO = 92;
@@ -16,18 +19,28 @@ function ponto(indice: number, proporcao: number): [number, number] {
 }
 
 function poligono(proporcoes: readonly number[]): string {
-  return proporcoes.map((proporcao, indice) => ponto(indice, proporcao).map((valor) => valor.toFixed(1)).join(',')).join(' ');
+  return proporcoes
+    .map((proporcao, indice) =>
+      ponto(indice, proporcao)
+        .map((valor) => valor.toFixed(1))
+        .join(','),
+    )
+    .join(' ');
 }
 
-export function RadarDasDimensoes({ notas }: { notas?: Partial<Record<Dimensao, number>> }) {
-  const temNotas = notas !== undefined && DIMENSOES.every((dimensao) => typeof notas[dimensao] === 'number');
-  const descricao = temNotas
-    ? DIMENSOES.map((dimensao) => `${dimensao}: ${notas?.[dimensao]}`).join(', ')
+export function RadarDasDimensoes({ notas }: { notas?: Partial<Record<Dimensao, number | null>> }) {
+  const comValores = notas !== undefined;
+  const completas = comValores && DIMENSOES.every((dimensao) => typeof notas?.[dimensao] === 'number');
+  const descricao = comValores
+    ? DIMENSOES.map((dimensao) => {
+        const nota = notas?.[dimensao];
+        return `${dimensao}: ${typeof nota === 'number' ? nota : 'sem nota'}`;
+      }).join(', ')
     : 'Mapa das cinco dimensões, ainda sem notas: Identidade, Narrativa, Performance, Influência e Autoridade.';
 
   return (
-    <svg viewBox="-34 8 368 284" role="img" aria-label={descricao} className="h-auto w-full max-w-[18rem]">
-      {[1, 2 / 3, 1 / 3].map((anel) => (
+    <svg viewBox="-40 0 380 300" role="img" aria-label={descricao} className="h-auto w-full max-w-[19rem]">
+      {[1, 0.75, 0.5, 0.25].map((anel) => (
         <polygon
           key={anel}
           points={poligono(DIMENSOES.map(() => anel))}
@@ -40,30 +53,53 @@ export function RadarDasDimensoes({ notas }: { notas?: Partial<Record<Dimensao, 
         const [x, y] = ponto(indice, 1);
         return <line key={dimensao} x1={CENTRO} y1={CENTRO} x2={x} y2={y} stroke="#E2E2E2" strokeWidth="1" />;
       })}
-      {temNotas ? (
-        <polygon
-          points={poligono(DIMENSOES.map((dimensao) => Math.max(0, Math.min(100, notas?.[dimensao] ?? 0)) / 100))}
-          fill="none"
-          stroke="#741F2A"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
+      {completas ? (
+        <>
+          <polygon
+            points={poligono(DIMENSOES.map((dimensao) => Math.max(0, Math.min(100, notas?.[dimensao] ?? 0)) / 100))}
+            fill="none"
+            stroke="#741F2A"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          {DIMENSOES.map((dimensao, indice) => {
+            const [x, y] = ponto(indice, Math.max(0, Math.min(100, notas?.[dimensao] ?? 0)) / 100);
+            return (
+              <rect
+                key={dimensao}
+                x={x - 3.5}
+                y={y - 3.5}
+                width="7"
+                height="7"
+                fill="#741F2A"
+                transform={`rotate(45 ${x} ${y})`}
+              />
+            );
+          })}
+        </>
       ) : null}
       {DIMENSOES.map((dimensao, indice) => {
-        const [x, y] = ponto(indice, 1.24);
+        const [x, y] = ponto(indice, 1.22);
         const ancora = Math.abs(x - CENTRO) < 4 ? 'middle' : x > CENTRO ? 'start' : 'end';
+        const nota = notas?.[dimensao];
+        const deslocamento = comValores ? (y < CENTRO - 40 ? -8 : 0) : 0;
         return (
           <text
             key={dimensao}
             x={x}
-            y={y}
+            y={y + deslocamento}
             textAnchor={ancora}
             dominantBaseline="middle"
             fontSize="13"
             fill="#181818"
             fontFamily="var(--font-texto)"
           >
-            {dimensao}
+            <tspan x={x}>{dimensao}</tspan>
+            {comValores ? (
+              <tspan x={x} dy="17" fontWeight="600" fontSize="14">
+                {typeof nota === 'number' ? nota : 'sem nota'}
+              </tspan>
+            ) : null}
           </text>
         );
       })}

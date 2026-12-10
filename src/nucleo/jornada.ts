@@ -1,4 +1,4 @@
-import { FASE_PUBLICADA } from './marca';
+import { FASE_PUBLICADA, PAGINAS_ADIANTADAS } from './marca';
 
 /**
  * As seis etapas dos Primeiros passos, com o benefício de cada uma.
@@ -97,17 +97,22 @@ export interface Jornada {
   proxima: EtapaNaJornada | null;
 }
 
-export function montarJornada(registros: readonly RegistroDeEtapa[], fase = FASE_PUBLICADA): Jornada {
+export function montarJornada(
+  registros: readonly RegistroDeEtapa[],
+  fase = FASE_PUBLICADA,
+  adiantadas: ReadonlySet<string> = PAGINAS_ADIANTADAS,
+): Jornada {
   const porNumero = new Map(registros.map((registro) => [registro.etapa, registro]));
   const etapas: EtapaNaJornada[] = ETAPAS.map((etapa) => {
     const registro = porNumero.get(etapa.numero);
+    const publicada = etapa.fase <= fase || adiantadas.has(etapa.caminho);
     const situacao: SituacaoDaEtapa = registro?.concluidaEm
       ? 'concluida'
       : registro
         ? 'em-andamento'
-        : etapa.fase > fase
-          ? 'em-construcao'
-          : 'nao-iniciada';
+        : publicada
+          ? 'nao-iniciada'
+          : 'em-construcao';
     return { ...etapa, situacao, iniciadaEm: registro?.iniciadaEm ?? null, concluidaEm: registro?.concluidaEm ?? null };
   });
   const concluidas = etapas.filter((etapa) => etapa.situacao === 'concluida').length;
