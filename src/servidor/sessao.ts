@@ -1,6 +1,7 @@
 import 'server-only';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
+import { podeEditar } from '../nucleo/conteudo';
 import { fonteDaSessao, type Acesso, type Perfil, type Pessoa } from './fontes';
 
 /**
@@ -45,4 +46,11 @@ export async function exigirPessoaComAcesso(): Promise<ContextoCompleto> {
   if (!contexto) redirect('/entrar');
   if (!contexto.acesso) redirect('/sem-acesso');
   return contexto as ContextoCompleto;
+}
+
+/** Para o painel de conteúdo: só equipe e autora. Para as outras pessoas, a página não existe. */
+export async function exigirEquipe(): Promise<ContextoCompleto> {
+  const contexto = await exigirPessoa();
+  if (!podeEditar(contexto.perfil.papel)) notFound();
+  return contexto;
 }

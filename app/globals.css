@@ -63,6 +63,15 @@
     font-variant-numeric: lining-nums tabular-nums;
   }
 
+  /* Nos títulos, algarismos alinhados: em códigos como D03, o zero não vira "o". */
+  h1,
+  h2,
+  h3,
+  legend,
+  .font-titulo {
+    font-variant-numeric: lining-nums;
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-vinho);
     outline-offset: 3px;
@@ -183,6 +192,14 @@
 
   .campo:read-only {
     border-style: dashed;
+  }
+
+  /* Textos longos do painel: o campo cresce com o texto, até um limite. */
+  @supports (field-sizing: content) {
+    .campo-que-cresce {
+      field-sizing: content;
+      max-height: 28rem;
+    }
   }
 
   /* Caixa de marcação desenhada com as cores da marca. */

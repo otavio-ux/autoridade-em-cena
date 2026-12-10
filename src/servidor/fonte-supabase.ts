@@ -3,14 +3,18 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
+import type { Conteudo, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
 import { LIMITES_DA_ENTRADA } from '../nucleo/entrada';
 import { lerChaveSecreta, lerSupabase } from './ambiente';
 import {
   FalhaNoBanco,
+  RECUSAS_DO_BANCO,
   type Acesso,
   type FonteDaSessao,
+  type FonteDoConteudo,
   type FonteDoServidor,
   type Perfil,
+  type RecusaDoBanco,
   type ResultadoDaTentativa,
   type ResultadoDoPedido,
 } from './fontes';
@@ -34,10 +38,24 @@ function codigoDoErro(erro: { code?: unknown } | null | undefined): string {
   return typeof codigo === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(codigo) ? codigo : 'sem_codigo';
 }
 
+/** As funções do banco explicam a recusa na mensagem (ex.: conflito_de_versao). */
+function recusaDoErro(erro: { message?: unknown } | null | undefined): RecusaDoBanco | null {
+  const mensagem = erro?.message;
+  return typeof mensagem === 'string' && (RECUSAS_DO_BANCO as readonly string[]).includes(mensagem)
+    ? (mensagem as RecusaDoBanco)
+    : null;
+}
+
+function falha(prefixo: string, erro: { code?: unknown; message?: unknown } | null | undefined): FalhaNoBanco {
+  return new FalhaNoBanco(`${prefixo}_${codigoDoErro(erro)}`, recusaDoErro(erro));
+}
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const PERFIL = z.object({
   email: z.string(),
   nome: z.string().nullable(),
-  papel: z.enum(['cliente', 'administradora']),
+  papel: z.enum(['cliente', 'equipe', 'autora']),
   termos_versao: z.string().nullable(),
   termos_aceitos_em: z.string().nullable(),
   criado_em: z.string(),
@@ -51,6 +69,138 @@ function paraAcesso(linha: unknown): Acesso | null {
   if (!linha) return null;
   const acesso = ACESSO.parse(linha);
   return { origem: acesso.origem, inicio: acesso.inicio, fim: acesso.fim };
+}
+
+const COLUNAS_DO_RESUMO = 'id, secao, chave, ordem, tipo, titulo, rotulo, situacao, versao, aprovado_em, atualizado_em';
+
+const RESUMO = z.object({
+  id: z.string(),
+  secao: z.string(),
+  chave: z.string(),
+  ordem: z.number(),
+  tipo: z.string(),
+  titulo: z.string(),
+  rotulo: z.enum(['base_autoral', 'proposta', 'exemplo_ficticio', 'pendencia']),
+  situacao: z.enum(['aguardando_aprovacao', 'aprovado', 'arquivado']),
+  versao: z.number(),
+  aprovado_em: z.string().nullable(),
+  atualizado_em: z.string(),
+});
+
+const CONTEUDO = RESUMO.extend({ dados: z.record(z.string(), z.unknown()), fonte: z.string().nullable() });
+
+const VERSAO = z.object({
+  versao: z.number(),
+  acao: z.enum(['importacao', 'edicao', 'aprovacao', 'devolucao', 'restauracao']),
+  situacao: z.enum(['aguardando_aprovacao', 'aprovado', 'arquivado']),
+  titulo: z.string(),
+  dados: z.record(z.string(), z.unknown()),
+  alterado_em: z.string(),
+  alterado_por: z.string().nullable(),
+});
+
+function paraResumo(linha: z.infer<typeof RESUMO>): ResumoDoConteudo {
+  return {
+    id: linha.id,
+    secao: linha.secao,
+    chave: linha.chave,
+    ordem: linha.ordem,
+    tipo: linha.tipo,
+    titulo: linha.titulo,
+    rotulo: linha.rotulo,
+    situacao: linha.situacao,
+    versao: linha.versao,
+    aprovadoEm: linha.aprovado_em,
+    atualizadoEm: linha.atualizado_em,
+  };
+}
+
+function paraConteudo(linha: z.infer<typeof CONTEUDO>): Conteudo {
+  return { ...paraResumo(linha), dados: linha.dados, fonte: linha.fonte };
+}
+
+function fonteDoConteudoDoSupabase(supabase: SupabaseClient): FonteDoConteudo {
+  return {
+    async resumos(secao) {
+      let consulta = supabase.from('conteudos').select(COLUNAS_DO_RESUMO);
+      if (secao) consulta = consulta.eq('secao', secao);
+      const { data, error } = await consulta.order('secao').order('ordem').limit(1000);
+      if (error) throw falha('conteudo_resumos', error);
+      return z.array(RESUMO).parse(data ?? []).map(paraResumo);
+    },
+
+    async itens({ secao, tipos }) {
+      let consulta = supabase.from('conteudos').select(`${COLUNAS_DO_RESUMO}, dados, fonte`);
+      if (secao) consulta = consulta.eq('secao', secao);
+      if (tipos?.length) consulta = consulta.in('tipo', [...tipos]);
+      const { data, error } = await consulta.order('ordem').limit(500);
+      if (error) throw falha('conteudo_itens', error);
+      return z.array(CONTEUDO).parse(data ?? []).map(paraConteudo);
+    },
+
+    async item(id) {
+      if (!ID.test(id)) return null;
+      const { data, error } = await supabase
+        .from('conteudos')
+        .select(`${COLUNAS_DO_RESUMO}, dados, fonte`)
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw falha('conteudo_item', error);
+      return data ? paraConteudo(CONTEUDO.parse(data)) : null;
+    },
+
+    async historico(id): Promise<VersaoDoConteudo[]> {
+      if (!ID.test(id)) return [];
+      const { data, error } = await supabase.rpc('historico_de_conteudo', { p_id: id });
+      if (error) throw falha('conteudo_historico', error);
+      return z
+        .array(VERSAO)
+        .parse(data ?? [])
+        .map((linha) => ({
+          versao: linha.versao,
+          acao: linha.acao,
+          situacao: linha.situacao,
+          titulo: linha.titulo,
+          dados: linha.dados,
+          alteradoEm: linha.alterado_em,
+          alteradoPor: linha.alterado_por,
+        }));
+    },
+
+    async salvar({ id, versaoEsperada, titulo, dados, aprovar }) {
+      const { data, error } = await supabase.rpc('salvar_conteudo', {
+        p_id: id,
+        p_versao_esperada: versaoEsperada,
+        p_titulo: titulo,
+        p_dados: dados,
+        p_aprovar: aprovar,
+      });
+      if (error) throw falha('conteudo_salvar', error);
+      return z.number().parse(data);
+    },
+
+    async aprovar(ids) {
+      const { data, error } = await supabase.rpc('aprovar_conteudos', { p_ids: ids.filter((id) => ID.test(id)) });
+      if (error) throw falha('conteudo_aprovar', error);
+      return z.number().parse(data);
+    },
+
+    async devolver(id) {
+      const { data, error } = await supabase.rpc('devolver_conteudo', { p_id: id });
+      if (error) throw falha('conteudo_devolver', error);
+      return z.boolean().parse(data);
+    },
+
+    async restaurar({ id, versaoEsperada, versaoAntiga }) {
+      const { data, error } = await supabase.rpc('restaurar_versao', {
+        p_id: id,
+        p_versao_esperada: versaoEsperada,
+        p_versao_antiga: versaoAntiga,
+      });
+      if (error) throw falha('conteudo_restaurar', error);
+      return z.number().parse(data);
+    },
+  };
 }
 
 export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
@@ -161,6 +311,8 @@ export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
     async sair() {
       await supabase.auth.signOut({ scope: 'local' });
     },
+
+    conteudo: fonteDoConteudoDoSupabase(supabase),
   };
 }
 
@@ -257,6 +409,10 @@ export function fonteDoServidorDoSupabase(): FonteDoServidor {
     async excluirPessoa(usuarioId) {
       const { error } = await supabase.auth.admin.deleteUser(usuarioId);
       if (error) throw new FalhaNoBanco(`excluir_pessoa_${codigoDoErro(error)}`);
+    },
+
+    async sincronizarPapeis(autoras, equipe) {
+      await rpc('sincronizar_papeis', { p_autoras: [...autoras], p_equipe: [...equipe] });
     },
   };
 }

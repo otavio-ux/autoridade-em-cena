@@ -2,7 +2,7 @@
 
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { lerEmailsDeTeste, MENSAGENS_DA_ENTRADA } from '@/src/nucleo/entrada';
+import { lerEmailsDeTeste, lerListasDePapeis, MENSAGENS_DA_ENTRADA } from '@/src/nucleo/entrada';
 import { tempoDeEspera } from '@/src/nucleo/textos';
 import { conferirCodigo, pedirCodigo, type RespostaDoPedido } from '@/src/servidor/entrada';
 import { envioDeEmail, fonteDaSessao, fonteDoServidor } from '@/src/servidor/fontes';
@@ -34,6 +34,7 @@ async function pedir(email: unknown): Promise<RespostaDoPedido> {
       servidor: await fonteDoServidor(),
       email: envioDeEmail(),
       emailsDeTeste: lerEmailsDeTeste(process.env.EMAILS_COM_ACESSO_DE_TESTE),
+      papeis: lerListasDePapeis(process.env),
       registrar: (mensagem) => console.warn(mensagem),
     },
   );

@@ -1,8 +1,18 @@
 import 'server-only';
 import { cookies } from 'next/headers';
+import documento from '../../supabase/conteudo/documento-mestre-v1.json';
+import {
+  FONTE_DO_CONTEUDO,
+  podeAprovar,
+  podeEditar,
+  type Conteudo,
+  type Papel,
+  type RotuloEditorial,
+  type VersaoDoConteudo,
+} from '../nucleo/conteudo';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
 import { COOKIE_DA_PREVIA, modoDePrevia } from './ambiente';
-import type { Acesso, FonteDaSessao, FonteDoServidor, Perfil } from './fontes';
+import { FalhaNoBanco, type Acesso, type FonteDaSessao, type FonteDoConteudo, type FonteDoServidor, type Perfil } from './fontes';
 
 /**
  * Prévia local: uma pessoa de teste guardada na memória do processo, para
@@ -17,6 +27,48 @@ interface Estado {
   acesso: Acesso;
   etapas: RegistroDeEtapa[];
   codigos: Map<string, string>;
+  conteudos: Conteudo[];
+  historico: Map<string, VersaoDoConteudo[]>;
+}
+
+interface ItemDoDocumento {
+  secao: string;
+  chave: string;
+  ordem: number;
+  tipo: string;
+  titulo: string;
+  rotulo: string;
+  dados: Record<string, unknown>;
+}
+
+function conteudosIniciais(agora: string) {
+  const conteudos: Conteudo[] = (documento.itens as ItemDoDocumento[]).map((item, indice) => ({
+    id: `00000000-0000-4000-9000-${String(indice + 1).padStart(12, '0')}`,
+    secao: item.secao,
+    chave: item.chave,
+    ordem: item.ordem,
+    tipo: item.tipo,
+    titulo: item.titulo,
+    rotulo: item.rotulo as RotuloEditorial,
+    situacao: 'aguardando_aprovacao',
+    versao: 1,
+    aprovadoEm: null,
+    atualizadoEm: agora,
+    dados: structuredClone(item.dados),
+    fonte: FONTE_DO_CONTEUDO,
+  }));
+  const historico = new Map(
+    conteudos.map((item): [string, VersaoDoConteudo[]] => [
+      item.id,
+      [{ versao: 1, acao: 'importacao', situacao: item.situacao, titulo: item.titulo, dados: item.dados, alteradoEm: agora, alteradoPor: null }],
+    ]),
+  );
+  return { conteudos, historico };
+}
+
+function papelDaPrevia(): Papel {
+  const papel = process.env.PREVIA_PAPEL;
+  return papel === 'equipe' || papel === 'autora' ? papel : 'cliente';
 }
 
 function estadoInicial(): Estado {
@@ -32,7 +84,7 @@ function estadoInicial(): Estado {
     perfil: {
       email: PESSOA.email,
       nome: process.env.PREVIA_NOME ?? null,
-      papel: 'cliente',
+      papel: papelDaPrevia(),
       termosVersao: process.env.PREVIA_NOME ? 'previa' : null,
       termosAceitosEm: process.env.PREVIA_NOME ? agora.toISOString() : null,
       criadoEm: agora.toISOString(),
@@ -40,6 +92,7 @@ function estadoInicial(): Estado {
     acesso: { origem: 'teste', inicio: agora.toISOString(), fim: fim.toISOString() },
     etapas: concluidas.map((etapa) => ({ etapa, iniciadaEm: agora.toISOString(), concluidaEm: agora.toISOString() })),
     codigos: new Map(),
+    ...conteudosIniciais(agora.toISOString()),
   };
 }
 
@@ -49,6 +102,111 @@ function estado(): Estado {
   if (!modoDePrevia()) throw new Error('prévia local desligada');
   global.__estadoDaPrevia ??= estadoInicial();
   return global.__estadoDaPrevia;
+}
+
+/** Imita as regras do banco: aprovado para todos; em aprovação para teste e equipe; mudanças só da equipe. */
+function fonteDoConteudoDaPrevia(logado: () => boolean): FonteDoConteudo {
+  const papel = () => (logado() ? estado().perfil.papel : 'cliente');
+  const visivel = (item: Conteudo) =>
+    logado() && (item.situacao === 'aprovado' || item.situacao === 'aguardando_aprovacao' || podeEditar(papel()));
+  const exigirEquipe = () => {
+    if (!podeEditar(papel())) throw new FalhaNoBanco('previa_sem_permissao', 'sem_permissao');
+  };
+  const exigirAutora = () => {
+    if (!podeAprovar(papel())) throw new FalhaNoBanco('previa_so_a_autora', 'so_a_autora_aprova');
+  };
+  const procurar = (id: string) => estado().conteudos.find((item) => item.id === id);
+  const registrar = (item: Conteudo, acao: VersaoDoConteudo['acao']) => {
+    const lista = estado().historico.get(item.id) ?? [];
+    lista.unshift({
+      versao: item.versao,
+      acao,
+      situacao: item.situacao,
+      titulo: item.titulo,
+      dados: structuredClone(item.dados),
+      alteradoEm: item.atualizadoEm,
+      alteradoPor: estado().perfil.nome ?? PESSOA.email,
+    });
+    estado().historico.set(item.id, lista);
+  };
+  const resumo = ({ dados: _dados, fonte: _fonte, ...item }: Conteudo) => item;
+
+  return {
+    async resumos(secao) {
+      return estado()
+        .conteudos.filter((item) => visivel(item) && (!secao || item.secao === secao))
+        .map(resumo);
+    },
+    async itens({ secao, tipos }) {
+      return estado()
+        .conteudos.filter((item) => visivel(item) && (!secao || item.secao === secao) && (!tipos?.length || tipos.includes(item.tipo)))
+        .map((item) => structuredClone(item));
+    },
+    async item(id) {
+      const item = procurar(id);
+      return item && visivel(item) ? structuredClone(item) : null;
+    },
+    async historico(id) {
+      exigirEquipe();
+      return structuredClone(estado().historico.get(id) ?? []);
+    },
+    async salvar({ id, versaoEsperada, titulo, dados, aprovar }) {
+      exigirEquipe();
+      if (aprovar) exigirAutora();
+      const item = procurar(id);
+      if (!item) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+      if (item.versao !== versaoEsperada) throw new FalhaNoBanco('previa_conflito', 'conflito_de_versao');
+      const agora = new Date().toISOString();
+      Object.assign(item, {
+        titulo,
+        dados: structuredClone(dados),
+        versao: item.versao + 1,
+        situacao: aprovar ? 'aprovado' : 'aguardando_aprovacao',
+        aprovadoEm: aprovar ? agora : null,
+        atualizadoEm: agora,
+      });
+      registrar(item, aprovar ? 'aprovacao' : 'edicao');
+      return item.versao;
+    },
+    async aprovar(ids) {
+      exigirAutora();
+      let aprovados = 0;
+      for (const item of estado().conteudos) {
+        if (!ids.includes(item.id) || item.situacao !== 'aguardando_aprovacao') continue;
+        const agora = new Date().toISOString();
+        Object.assign(item, { situacao: 'aprovado', aprovadoEm: agora, atualizadoEm: agora, versao: item.versao + 1 });
+        registrar(item, 'aprovacao');
+        aprovados += 1;
+      }
+      return aprovados;
+    },
+    async devolver(id) {
+      if (!podeAprovar(papel())) throw new FalhaNoBanco('previa_so_a_autora', 'so_a_autora_devolve');
+      const item = procurar(id);
+      if (!item || item.situacao !== 'aprovado') return false;
+      Object.assign(item, { situacao: 'aguardando_aprovacao', aprovadoEm: null, atualizadoEm: new Date().toISOString(), versao: item.versao + 1 });
+      registrar(item, 'devolucao');
+      return true;
+    },
+    async restaurar({ id, versaoEsperada, versaoAntiga }) {
+      exigirEquipe();
+      const item = procurar(id);
+      if (!item) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+      if (item.versao !== versaoEsperada) throw new FalhaNoBanco('previa_conflito', 'conflito_de_versao');
+      const antiga = estado().historico.get(id)?.find((versao) => versao.versao === versaoAntiga);
+      if (!antiga) throw new FalhaNoBanco('previa_versao', 'versao_nao_encontrada');
+      Object.assign(item, {
+        titulo: antiga.titulo,
+        dados: structuredClone(antiga.dados),
+        versao: item.versao + 1,
+        situacao: 'aguardando_aprovacao',
+        aprovadoEm: null,
+        atualizadoEm: new Date().toISOString(),
+      });
+      registrar(item, 'restauracao');
+      return item.versao;
+    },
+  };
 }
 
 export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
@@ -93,6 +251,7 @@ export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
     async sair() {
       loja.delete(COOKIE_DA_PREVIA);
     },
+    conteudo: fonteDoConteudoDaPrevia(logado),
   };
 }
 
@@ -121,6 +280,7 @@ export function fonteDoServidorDaPrevia(): FonteDoServidor {
     async excluirPessoa() {
       global.__estadoDaPrevia = estadoInicial();
     },
+    async sincronizarPapeis() {},
   };
 }
 

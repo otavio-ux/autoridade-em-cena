@@ -1,4 +1,5 @@
 import 'server-only';
+import type { Conteudo, Papel, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
 import { modoDePrevia } from './ambiente';
 import { emailDoResend, type EnvioDeEmail } from './email';
@@ -16,7 +17,7 @@ export interface Pessoa {
 export interface Perfil {
   email: string;
   nome: string | null;
-  papel: 'cliente' | 'administradora';
+  papel: Papel;
   termosVersao: string | null;
   termosAceitosEm: string | null;
   criadoEm: string;
@@ -42,6 +43,32 @@ export interface FonteDaSessao {
   /** Confere o código do e-mail e, se estiver certo, abre a sessão (cookies). */
   conferirCodigo(email: string, codigo: string): Promise<'certo' | 'errado'>;
   sair(): Promise<void>;
+  /** Conteúdo da metodologia: o banco entrega só o que a pessoa pode ver. */
+  conteudo: FonteDoConteudo;
+}
+
+/**
+ * Conteúdo da metodologia e painel de aprovação. As permissões ficam no
+ * banco: cliente lê só o aprovado; equipe edita; só a autora aprova.
+ */
+export interface FonteDoConteudo {
+  resumos(secao?: string): Promise<ResumoDoConteudo[]>;
+  itens(filtro: { secao?: string; tipos?: readonly string[] }): Promise<Conteudo[]>;
+  item(id: string): Promise<Conteudo | null>;
+  historico(id: string): Promise<VersaoDoConteudo[]>;
+  /** Salva uma versão nova e devolve o número dela. */
+  salvar(dados: {
+    id: string;
+    versaoEsperada: number;
+    titulo: string;
+    dados: Record<string, unknown>;
+    aprovar: boolean;
+  }): Promise<number>;
+  /** Aprova os itens que aguardam aprovação; devolve quantos foram aprovados. */
+  aprovar(ids: readonly string[]): Promise<number>;
+  /** Tira a aprovação; devolve false se o item não estava aprovado. */
+  devolver(id: string): Promise<boolean>;
+  restaurar(dados: { id: string; versaoEsperada: number; versaoAntiga: number }): Promise<number>;
 }
 
 export interface ResultadoDoPedido {
@@ -67,10 +94,30 @@ export interface FonteDoServidor {
   /** Gera o código de 6 números do Supabase Auth para o e-mail. */
   gerarCodigo(email: string): Promise<string>;
   excluirPessoa(usuarioId: string): Promise<void>;
+  /** Define os papéis de equipe e autora a partir das listas de e-mails. */
+  sincronizarPapeis(autoras: readonly string[], equipe: readonly string[]): Promise<void>;
 }
 
+/** Recusas que o próprio banco explica (funções do painel e do login). */
+export const RECUSAS_DO_BANCO = [
+  'conflito_de_versao',
+  'so_a_autora_aprova',
+  'so_a_autora_devolve',
+  'sem_permissao',
+  'dados_invalidos',
+  'titulo_invalido',
+  'nao_encontrado',
+  'versao_nao_encontrada',
+  'muitos_itens',
+] as const;
+
+export type RecusaDoBanco = (typeof RECUSAS_DO_BANCO)[number];
+
 export class FalhaNoBanco extends Error {
-  constructor(readonly motivo: string) {
+  constructor(
+    readonly motivo: string,
+    readonly recusa: RecusaDoBanco | null = null,
+  ) {
     super(`banco: ${motivo}`);
     this.name = 'FalhaNoBanco';
   }

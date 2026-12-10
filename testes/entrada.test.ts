@@ -23,6 +23,7 @@ function servidorDeTeste(inicial: Record<string, { usuarioId: string; acessoAtiv
     }),
     gerarCodigo: vi.fn(async () => '482913'),
     excluirPessoa: vi.fn(async () => undefined),
+    sincronizarPapeis: vi.fn(async () => undefined),
   };
   return servidor;
 }
@@ -35,6 +36,28 @@ function emailDeTeste(): EnvioDeEmail & { enviados: { para: string; codigo: stri
 const SEM_TESTE = new Set<string>();
 
 describe('pedir código', () => {
+  it('confere o papel de quem é da equipe ou autora, sem travar o login se falhar', async () => {
+    const servidor = servidorDeTeste({
+      'autora@exemplo.com': { usuarioId: 'autora', acessoAtivo: true },
+      'ana@exemplo.com': { usuarioId: 'ana', acessoAtivo: true },
+    });
+    const papeis = { autoras: new Set(['autora@exemplo.com']), equipe: new Set(['equipe@exemplo.com']) };
+    const email = emailDeTeste();
+    const registrar = vi.fn();
+    await pedirCodigo({ email: 'ana@exemplo.com', rede: 'r' }, { servidor, email, emailsDeTeste: SEM_TESTE, papeis, registrar });
+    expect(servidor.sincronizarPapeis).not.toHaveBeenCalled();
+
+    vi.mocked(servidor.sincronizarPapeis).mockRejectedValueOnce(new FalhaNoBanco('sincronizar_papeis_XX000'));
+    const resposta = await pedirCodigo(
+      { email: 'autora@exemplo.com', rede: 'r' },
+      { servidor, email, emailsDeTeste: SEM_TESTE, papeis, registrar },
+    );
+    expect(servidor.sincronizarPapeis).toHaveBeenCalledWith(['autora@exemplo.com'], ['equipe@exemplo.com']);
+    expect(resposta).toEqual({ tipo: 'enviado', email: 'autora@exemplo.com' });
+    expect(registrar).toHaveBeenCalledWith('entrada: falha ao conferir o papel (banco: sincronizar_papeis_XX000)');
+    expect(email.enviados.map((enviado) => enviado.para)).toEqual(['ana@exemplo.com', 'autora@exemplo.com']);
+  });
+
   it('envia o código para quem tem acesso ativo', async () => {
     const servidor = servidorDeTeste({ 'ana@exemplo.com': { usuarioId: 'ana', acessoAtivo: true } });
     const email = emailDeTeste();

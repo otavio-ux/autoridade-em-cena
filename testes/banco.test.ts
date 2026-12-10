@@ -102,7 +102,7 @@ describe('segurança por linha', () => {
   it('a pessoa logada não escreve direto em nenhuma tabela', async () => {
     const ana = await t.novaPessoa('ana@exemplo.com');
     const tentativas = [
-      "update public.perfis set papel = 'administradora'",
+      "update public.perfis set papel = 'autora'",
       "update public.perfis set nome = 'Outra'",
       `insert into public.acessos (usuario_id, origem, fim) values ('${ana}', 'teste', now() + interval '10 years')`,
       "update public.acessos set fim = now() + interval '10 years'",

@@ -39,14 +39,28 @@ export function normalizarCodigo(texto: unknown): string | null {
   return /^\d{6,10}$/.test(codigo) ? codigo : null;
 }
 
-/** Lista de e-mails com acesso de teste, separados por vírgula, espaço ou linha. */
-export function lerEmailsDeTeste(texto: string | undefined): ReadonlySet<string> {
+/** Lista de e-mails de uma variável do servidor, separados por vírgula, espaço ou linha. */
+export function lerListaDeEmails(texto: string | undefined): ReadonlySet<string> {
   const emails = new Set<string>();
   for (const parte of (texto ?? '').split(/[\s,;]+/)) {
     const email = normalizarEmail(parte);
     if (email) emails.add(email);
   }
   return emails;
+}
+
+/** E-mails com acesso de teste (EMAILS_COM_ACESSO_DE_TESTE). */
+export const lerEmailsDeTeste = lerListaDeEmails;
+
+export interface ListasDePapeis {
+  /** Quem aprova o conteúdo (EMAILS_DA_AUTORA). */
+  autoras: ReadonlySet<string>;
+  /** Quem revisa e edita no painel (EMAILS_DA_EQUIPE). */
+  equipe: ReadonlySet<string>;
+}
+
+export function lerListasDePapeis(ambiente: Record<string, string | undefined>): ListasDePapeis {
+  return { autoras: lerListaDeEmails(ambiente.EMAILS_DA_AUTORA), equipe: lerListaDeEmails(ambiente.EMAILS_DA_EQUIPE) };
 }
 
 export const MENSAGENS_DA_ENTRADA = {

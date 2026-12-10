@@ -17,6 +17,13 @@ import postgres from 'postgres';
 const TRAVA = 7_317_020_002;
 const ARQUIVO = /^(\d{14})_([a-z0-9_]+)\.sql$/;
 
+/** E-mails em minúsculas, separados por vírgula (o mesmo formato do login). */
+function listaDeEmails(texto) {
+  return [...new Set((texto ?? '').split(/[\s,;]+/).map((parte) => parte.trim().toLowerCase()))]
+    .filter((email) => /^[^\s@,]+@[^\s@,]+\.[^\s@,]{2,}$/.test(email))
+    .join(',');
+}
+
 const ambiente = process.env.VERCEL_ENV;
 if (ambiente !== 'production' && process.env.MIGRAR_BANCO !== '1') {
   console.log(`migrações: puladas (ambiente ${ambiente ?? 'local'})`);
@@ -65,6 +72,16 @@ try {
     console.log(`migrações: aplicada ${nome}`);
   }
   console.log(`migrações: ${novas} nova(s), ${arquivos.length} no total`);
+
+  // Papéis do painel (autora e equipe), pelas listas de e-mails da Vercel.
+  if (process.env.EMAILS_DA_AUTORA !== undefined || process.env.EMAILS_DA_EQUIPE !== undefined) {
+    const [linha] = await sql`
+      select public.sincronizar_papeis(
+        string_to_array(${listaDeEmails(process.env.EMAILS_DA_AUTORA)}, ','),
+        string_to_array(${listaDeEmails(process.env.EMAILS_DA_EQUIPE)}, ',')
+      ) as alterados`;
+    console.log(`papéis: ${linha?.alterados ?? 0} perfil(is) atualizado(s)`);
+  }
 } catch (erro) {
   // Só o código e a mensagem do banco: o endereço de conexão nunca aparece no registro.
   console.error(`migrações: falhou (${erro?.code ?? 'sem código'}): ${erro?.message ?? erro}`);

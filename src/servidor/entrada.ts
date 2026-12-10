@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { MENSAGENS_DA_ENTRADA, normalizarCodigo, normalizarEmail } from '../nucleo/entrada';
+import { MENSAGENS_DA_ENTRADA, normalizarCodigo, normalizarEmail, type ListasDePapeis } from '../nucleo/entrada';
 import { FalhaNoEmail, type EnvioDeEmail } from './email';
 import { FalhaNoBanco, type FonteDaSessao, type FonteDoServidor } from './fontes';
 
@@ -35,6 +35,8 @@ export interface DependenciasDoPedido {
   servidor: FonteDoServidor;
   email: EnvioDeEmail | null;
   emailsDeTeste: ReadonlySet<string>;
+  /** Quem é autora ou equipe: o papel é conferido a cada pedido de código dessas pessoas. */
+  papeis?: ListasDePapeis;
   registrar: (mensagem: string) => void;
 }
 
@@ -61,6 +63,14 @@ export async function pedirCodigo(
     if (!situacao?.acessoAtivo) {
       deps.registrar('entrada: código pedido para um e-mail sem acesso ativo');
       return { tipo: 'enviado', email };
+    }
+
+    // O perfil de quem é da equipe ou autora pode ter nascido depois da última publicação.
+    const papeis = deps.papeis;
+    if (papeis && (papeis.autoras.has(email) || papeis.equipe.has(email))) {
+      await deps.servidor
+        .sincronizarPapeis([...papeis.autoras], [...papeis.equipe])
+        .catch((erro: unknown) => deps.registrar(`entrada: falha ao conferir o papel (${descrever(erro)})`));
     }
     if (!deps.email) {
       deps.registrar('entrada: envio de e-mail desligado (faltam RESEND_API_KEY ou EMAIL_REMETENTE)');

@@ -1,10 +1,13 @@
 import { LogOut } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { sair } from '@/app/acoes';
+import { podeEditar } from '@/src/nucleo/conteudo';
 import { MARCA } from '@/src/nucleo/marca';
 import { GavetaDoMenu } from '@/src/interface/GavetaDoMenu';
+import { LinkDoPainel } from '@/src/interface/LinkDoPainel';
 import { Marca } from '@/src/interface/Marca';
 import { NavegacaoDoMenu } from '@/src/interface/NavegacaoDoMenu';
+import { lerContexto } from '@/src/servidor/sessao';
 
 /**
  * Moldura da área do cliente: menu lateral marfim no computador e gaveta
@@ -26,7 +29,10 @@ function BotaoSair() {
   );
 }
 
-export default function LayoutDaPlataforma({ children }: { children: ReactNode }) {
+export default async function LayoutDaPlataforma({ children }: { children: ReactNode }) {
+  // Só mostra o atalho do painel; quem pode abrir cada página é conferido nela.
+  const contexto = await lerContexto().catch(() => null);
+  const daEquipe = contexto ? podeEditar(contexto.perfil.papel) : false;
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
       <a href="#conteudo" className="pular-para-o-conteudo">
@@ -39,6 +45,7 @@ export default function LayoutDaPlataforma({ children }: { children: ReactNode }
           <p className="px-3 pb-6 text-[0.9375rem]">{MARCA.categoria}</p>
           <NavegacaoDoMenu id="gaveta" />
           <div className="mt-8 border-t border-cinza-claro pt-4">
+            {daEquipe ? <LinkDoPainel /> : null}
             <BotaoSair />
           </div>
         </GavetaDoMenu>
@@ -52,6 +59,7 @@ export default function LayoutDaPlataforma({ children }: { children: ReactNode }
           <NavegacaoDoMenu id="lateral" />
         </div>
         <div className="mt-auto border-t border-cinza-claro pt-4">
+          {daEquipe ? <LinkDoPainel /> : null}
           <BotaoSair />
         </div>
       </aside>

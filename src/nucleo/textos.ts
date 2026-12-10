@@ -59,3 +59,10 @@ export function tempoDeEspera(segundos: number): string {
   const minutos = Math.ceil(segundos / 60);
   return `${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`;
 }
+
+/** "10/12/2026 às 14:05" */
+export function dataComHora(iso: string | Date, fuso = FUSO): string {
+  const data = typeof iso === 'string' ? new Date(iso) : iso;
+  const hora = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: fuso }).format(data);
+  return `${dataCurta(data, fuso)} às ${hora}`;
+}
