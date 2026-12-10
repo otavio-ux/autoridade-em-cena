@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
   "buildCommand": "node scripts/migrar.mjs && npm run build",
   "regions": [
     "gru1"
