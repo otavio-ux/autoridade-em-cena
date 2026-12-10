@@ -22,12 +22,16 @@ export default async function PrimeirosPassos() {
         descricao="Seis etapas para configurar a sua comunicação. Faça no seu ritmo: o que você preencher fica salvo, e você continua de onde parou, em qualquer aparelho."
       >
         <div className="mt-10">
-          <p>
-            <span className="numeral font-titulo text-[2.5rem] leading-none text-vinho">{jornada.concluidas}</span>
-            <span className="ml-2 text-lg">
-              de {jornada.total} etapas concluídas
-            </span>
-          </p>
+          {jornada.concluidas === 0 ? (
+            <p className="text-lg">Nenhuma etapa concluída ainda.</p>
+          ) : (
+            <p>
+              <span className="numeral font-titulo text-[2.5rem] leading-none text-vinho">{jornada.concluidas}</span>
+              <span className="ml-2 text-lg">
+                de {jornada.total} {jornada.concluidas === 1 ? 'etapa concluída' : 'etapas concluídas'}
+              </span>
+            </p>
+          )}
           <div className="mt-6 max-w-[34rem]">
             <MarcasDoPalco jornada={jornada} tamanho="grande" />
           </div>

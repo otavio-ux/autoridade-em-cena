@@ -83,7 +83,9 @@ export default async function VisaoGeral() {
 
       <Secao id="configuracao" titulo="Sua configuração inicial">
         <p className="mt-3">
-          {jornada.concluidas} de {jornada.total} etapas concluídas.
+          {jornada.concluidas === 0
+            ? 'Nenhuma etapa concluída ainda.'
+            : `${jornada.concluidas} de ${jornada.total} ${jornada.concluidas === 1 ? 'etapa concluída' : 'etapas concluídas'}.`}
         </p>
         <div className="mt-8 max-w-[34rem]">
           <MarcasDoPalco jornada={jornada} />
