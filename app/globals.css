@@ -190,7 +190,9 @@
     box-shadow: inset 0 0 0 1px var(--color-vinho);
   }
 
-  .campo:read-only {
+  /* Só campos de texto: o navegador também considera "somente leitura" as listas de opções. */
+  input.campo:read-only,
+  textarea.campo:read-only {
     border-style: dashed;
   }
 

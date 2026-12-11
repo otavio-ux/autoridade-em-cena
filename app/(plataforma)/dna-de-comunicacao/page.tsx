@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AvisoDeAprovacao } from '@/src/interface/AvisoDeAprovacao';
+import { BotaoDeImprimir } from '@/src/interface/BotaoDeImprimir';
 import { MensagemDeSucesso } from '@/src/interface/Formulario';
 import { CabecalhoDaPagina, Secao } from '@/src/interface/Pagina';
 import {
@@ -17,7 +18,7 @@ import { dataComHora, dataCurta } from '@/src/nucleo/textos';
 import { lerDna } from '@/src/servidor/dna';
 import { fonteDaSessao } from '@/src/servidor/fontes';
 import { exigirPessoa } from '@/src/servidor/sessao';
-import { AprovarDna, BotaoDeImprimir, GerarDna, RestaurarDna } from './Formularios';
+import { AprovarDna, GerarDna, RestaurarDna } from './Formularios';
 
 const pagina = paginaDoMenu('/dna-de-comunicacao');
 

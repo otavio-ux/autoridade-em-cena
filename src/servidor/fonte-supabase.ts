@@ -3,17 +3,21 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
+import { lerMapa } from '../nucleo/autoridade';
 import type { Conteudo, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
 import { lerRespostas, RESULTADO_SALVO, type Diagnostico } from '../nucleo/diagnostico';
 import { DnaSalvoSchema, lerRespostasDeIdentidade, type VersaoDoDna } from '../nucleo/dna';
 import { InterpretacaoSalvaSchema } from '../nucleo/interpretacao/esquema';
 import { DIMENSOES } from '../nucleo/indice';
 import { LIMITES_DA_ENTRADA } from '../nucleo/entrada';
+import { LIMITE_DE_NARRATIVAS, lerCamposDaNarrativa, SITUACOES_DA_NARRATIVA } from '../nucleo/narrativas';
 import { lerChaveSecreta, lerSupabase } from './ambiente';
 import {
   FalhaNoBanco,
   RECUSAS_DO_BANCO,
   type Acesso,
+  type FonteDaAutoridade,
+  type FonteDasNarrativas,
   type FonteDaSessao,
   type FonteDoConteudo,
   type FonteDoDiagnostico,
@@ -389,6 +393,100 @@ function fonteDoDnaDoSupabase(supabase: SupabaseClient): FonteDoDna {
   };
 }
 
+const NARRATIVA = z.object({
+  id: z.string(),
+  categoria: z.string(),
+  titulo: z.string(),
+  campos: z.unknown(),
+  situacao: z.enum(SITUACOES_DA_NARRATIVA),
+  versao: z.number(),
+  criado_em: z.string(),
+  atualizado_em: z.string(),
+});
+
+function fonteDasNarrativasDoSupabase(supabase: SupabaseClient): FonteDasNarrativas {
+  return {
+    async listar() {
+      const { data, error } = await supabase
+        .from('narrativas')
+        .select('id, categoria, titulo, campos, situacao, versao, criado_em, atualizado_em')
+        .order('atualizado_em', { ascending: false })
+        .limit(LIMITE_DE_NARRATIVAS);
+      if (error) throw falha('narrativas_listar', error);
+      return z
+        .array(NARRATIVA)
+        .parse(data ?? [])
+        .map((linha) => ({
+          id: linha.id,
+          categoria: linha.categoria,
+          titulo: linha.titulo,
+          campos: lerCamposDaNarrativa(linha.campos),
+          situacao: linha.situacao,
+          versao: linha.versao,
+          criadoEm: linha.criado_em,
+          atualizadoEm: linha.atualizado_em,
+        }));
+    },
+    async salvar(dados) {
+      const { data, error } = await supabase.rpc('salvar_narrativa', {
+        p_id: dados.id,
+        p_versao_esperada: dados.versaoEsperada,
+        p_categoria: dados.categoria,
+        p_titulo: dados.titulo,
+        p_campos: dados.campos,
+        p_situacao: dados.situacao,
+      });
+      if (error) throw falha('narrativas_salvar', error);
+      return z.string().parse(data);
+    },
+    async excluir(id) {
+      const { error } = await supabase.rpc('excluir_narrativa', { p_id: id });
+      if (error) throw falha('narrativas_excluir', error);
+    },
+    async concluirEtapa() {
+      const { error } = await supabase.rpc('concluir_etapa', { p_etapa: 3 });
+      if (error) throw falha('narrativas_concluir', error);
+    },
+  };
+}
+
+function fonteDaAutoridadeDoSupabase(supabase: SupabaseClient): FonteDaAutoridade {
+  return {
+    async mapa() {
+      const { data, error } = await supabase
+        .from('mapas_de_autoridade')
+        .select('fontes, territorios, atividades, plano, plano_gerado_em, plano_versao, atualizado_em')
+        .maybeSingle();
+      if (error) throw falha('autoridade_mapa', error);
+      return lerMapa(data);
+    },
+    async salvarMapa(fontes, territorios) {
+      const { error } = await supabase.rpc('salvar_mapa_de_autoridade', { p_fontes: fontes, p_territorios: territorios });
+      if (error) throw falha('autoridade_salvar_mapa', error);
+    },
+    async registrarAtividade(codigo, feita, registro) {
+      const { error } = await supabase.rpc('registrar_atividade_de_autoridade', {
+        p_codigo: codigo,
+        p_feita: feita,
+        p_registro: registro,
+      });
+      if (error) throw falha('autoridade_atividade', error);
+    },
+    async editarPlano(versaoEsperada, plano) {
+      const { data, error } = await supabase.rpc('editar_plano_de_autoridade', {
+        p_versao_esperada: versaoEsperada,
+        p_plano: plano,
+      });
+      if (error) throw falha('autoridade_editar_plano', error);
+      return z.number().parse(data);
+    },
+    async concluirEtapa() {
+      const { error } = await supabase.rpc('concluir_etapa', { p_etapa: 4 });
+      if (error) throw falha('autoridade_concluir', error);
+    },
+  };
+}
+
 export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
   // Ler os cookies primeiro marca a página como dinâmica (nunca pré-montada na publicação).
   const loja = await cookies();
@@ -502,6 +600,8 @@ export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
     diagnostico: fonteDoDiagnosticoDoSupabase(supabase),
     ia: fonteDoUsoDeIaDoSupabase(supabase),
     dna: fonteDoDnaDoSupabase(supabase),
+    narrativas: fonteDasNarrativasDoSupabase(supabase),
+    autoridade: fonteDaAutoridadeDoSupabase(supabase),
   };
 }
 
@@ -624,6 +724,10 @@ export function fonteDoServidorDoSupabase(): FonteDoServidor {
 
     async salvarDnaGerado(usuarioId, conteudo, modelo) {
       return z.number().parse(await rpc('salvar_dna_gerado', { p_usuario: usuarioId, p_conteudo: conteudo, p_modelo: modelo }));
+    },
+
+    async salvarPlanoDeAutoridade(usuarioId, plano) {
+      return z.number().parse(await rpc('salvar_plano_de_autoridade', { p_usuario: usuarioId, p_plano: plano }));
     },
 
     async salvarInterpretacao(usuarioId, diagnosticoId, interpretacao) {

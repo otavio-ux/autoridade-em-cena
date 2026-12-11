@@ -2,6 +2,7 @@
 
 import { Lock } from 'lucide-react';
 import { useActionState, useId } from 'react';
+import { useEnvioSemLimpar } from '@/src/interface/useEnvioSemLimpar';
 import { FORMULARIO_INICIAL, MensagemDeErro, MensagemDeSucesso } from '@/src/interface/Formulario';
 import type { NoDoEditor } from '@/src/nucleo/editor-de-conteudo';
 import { aprovarItemAcao, aprovarSecaoAcao, devolverItemAcao, restaurarVersaoAcao, salvarConteudoAcao } from './acoes';
@@ -112,11 +113,12 @@ export function EditorDoConteudo({
   podeAprovar: boolean;
   aprovado: boolean;
 }) {
-  const [estado, salvar, salvando] = useActionState(salvarConteudoAcao, FORMULARIO_INICIAL);
+  const [estado, salvar, salvando] = useEnvioSemLimpar(salvarConteudoAcao, FORMULARIO_INICIAL);
   const idDaMensagem = useId();
   return (
     <form
-      action={salvar}
+      onSubmit={salvar}
+      method="post"
       noValidate
       className="mt-8 space-y-6"
       aria-describedby={estado.situacao === 'erro' ? idDaMensagem : undefined}

@@ -48,12 +48,14 @@ describe('menu', () => {
     }
   });
 
-  it('funcionam as páginas da fase 1, o diagnóstico e o DNA (adiantados da fase 2); o resto diz o que vai ter', () => {
+  it('funcionam as páginas da fase 1 e as quatro adiantadas da fase 2; o resto diz o que vai ter', () => {
     expect(PAGINAS.filter((pagina) => estaPublicada(pagina)).map((pagina) => pagina.titulo)).toEqual([
       'Primeiros passos',
       'Visão geral',
       'Meu diagnóstico',
       'DNA de Comunicação',
+      'Minhas narrativas',
+      'Minha autoridade',
       'Minha conta',
     ]);
     for (const pagina of PAGINAS.filter((item) => !estaPublicada(item))) {
@@ -89,13 +91,13 @@ describe('jornada dos primeiros passos', () => {
     expect(jornada.etapas.map((etapa) => etapa.situacao)).toEqual(Array(6).fill('em-construcao'));
   });
 
-  it('o diagnóstico e o DNA já funcionam antes do resto da fase 2: as etapas 1 e 2 abrem, as outras seguem em construção', () => {
+  it('as etapas 1 a 4 já funcionam antes do resto da fase 2; a 5 e a 6 seguem em construção', () => {
     const jornada = montarJornada([], 1);
     expect(jornada.etapas.map((etapa) => etapa.situacao)).toEqual([
       'nao-iniciada',
       'nao-iniciada',
-      'em-construcao',
-      'em-construcao',
+      'nao-iniciada',
+      'nao-iniciada',
       'em-construcao',
       'em-construcao',
     ]);

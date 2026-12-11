@@ -14,7 +14,12 @@ export const MARCA = {
 export const FASE_PUBLICADA = 1;
 
 /** Páginas de fases seguintes que já funcionam: a fase 2 entra no ar por partes. */
-export const PAGINAS_ADIANTADAS: ReadonlySet<string> = new Set(['/meu-diagnostico', '/dna-de-comunicacao']);
+export const PAGINAS_ADIANTADAS: ReadonlySet<string> = new Set([
+  '/meu-diagnostico',
+  '/dna-de-comunicacao',
+  '/minhas-narrativas',
+  '/minha-autoridade',
+]);
 
 export const NOMES_DAS_FASES: Record<number, string> = {
   1: 'Estrutura e identidade',

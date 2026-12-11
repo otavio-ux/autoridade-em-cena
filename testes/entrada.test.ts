@@ -28,6 +28,7 @@ function servidorDeTeste(inicial: Record<string, { usuarioId: string; acessoAtiv
     finalizarGeracao: vi.fn(async () => undefined),
     salvarInterpretacao: vi.fn(async () => undefined),
     salvarDnaGerado: vi.fn(async () => 1),
+    salvarPlanoDeAutoridade: vi.fn(async () => 1),
   };
   return servidor;
 }

@@ -1,9 +1,9 @@
 'use client';
 
-import { Printer } from 'lucide-react';
 import { useActionState, useCallback } from 'react';
 import { BarraDoQuestionario } from '@/src/interface/BarraDoQuestionario';
 import { FORMULARIO_INICIAL, MensagemDeErro, MensagemDeSucesso } from '@/src/interface/Formulario';
+import { useEnvioSemLimpar } from '@/src/interface/useEnvioSemLimpar';
 import { useSalvamentoAutomatico } from '@/src/interface/useSalvamentoAutomatico';
 import type { DnaSalvo, PerguntaDeIdentidade, RespostaDeIdentidade } from '@/src/nucleo/dna';
 import { aprovarDnaAcao, gerarDnaAcao, restaurarDnaAcao, salvarDnaEditadoAcao, salvarRespostaDeIdentidadeAcao } from './acoes';
@@ -143,19 +143,10 @@ export function RestaurarDna({ versao, versaoAntiga }: { versao: number; versaoA
   );
 }
 
-export function BotaoDeImprimir() {
-  return (
-    <button type="button" className="botao-secundario" onClick={() => window.print()}>
-      <Printer aria-hidden="true" size={18} strokeWidth={1.5} />
-      Imprimir ou salvar em PDF
-    </button>
-  );
-}
-
 export function EditorDoDna({ versao, conteudo }: { versao: number; conteudo: DnaSalvo }) {
-  const [estado, salvar, salvando] = useActionState(salvarDnaEditadoAcao, FORMULARIO_INICIAL);
+  const [estado, salvar, salvando] = useEnvioSemLimpar(salvarDnaEditadoAcao, FORMULARIO_INICIAL);
   return (
-    <form action={salvar} noValidate className="mt-8 space-y-8">
+    <form onSubmit={salvar} method="post" noValidate className="mt-8 space-y-8">
       <input type="hidden" name="versao" value={versao} />
       <div>
         <label htmlFor="mensagem-central" className="block font-titulo text-[1.375rem]">

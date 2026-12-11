@@ -1,6 +1,7 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import documento from '../../supabase/conteudo/documento-mestre-v1.json';
+import { CODIGOS_DAS_ATIVIDADES, faltasDoMapa, mapaVazio, type MapaDeAutoridade } from '../nucleo/autoridade';
 import {
   FONTE_DO_CONTEUDO,
   podeAprovar,
@@ -14,11 +15,14 @@ import type { Diagnostico } from '../nucleo/diagnostico';
 import type { RespostasDeIdentidade, VersaoDoDna } from '../nucleo/dna';
 import { ehRespostaDoItem, limparRespostaDeContexto } from '../nucleo/indice';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
+import { CODIGOS_DAS_CATEGORIAS, MINIMO_PARA_CONCLUIR, precisaDeAutorizacao, type Narrativa } from '../nucleo/narrativas';
 import { COOKIE_DA_PREVIA, modoDePrevia } from './ambiente';
 import {
   FalhaNoBanco,
   type Acesso,
   type FimDaGeracao,
+  type FonteDaAutoridade,
+  type FonteDasNarrativas,
   type FonteDaSessao,
   type FonteDoConteudo,
   type FonteDoDiagnostico,
@@ -54,6 +58,8 @@ interface Estado {
   }[];
   identidade: RespostasDeIdentidade;
   dna: VersaoDoDna[];
+  narrativas: Narrativa[];
+  autoridade: MapaDeAutoridade;
 }
 
 interface ItemDoDocumento {
@@ -132,6 +138,8 @@ function estadoInicial(): Estado {
     geracoes: [],
     identidade: {},
     dna: [],
+    narrativas: [],
+    autoridade: mapaVazio(),
   };
 }
 
@@ -413,6 +421,104 @@ function fonteDoDnaDaPrevia(): FonteDoDna {
   };
 }
 
+function marcarEtapaDaPrevia(numero: number, concluida: boolean) {
+  const agora = new Date().toISOString();
+  const registro = estado().etapas.find((etapa) => etapa.etapa === numero);
+  if (!registro) estado().etapas.push({ etapa: numero, iniciadaEm: agora, concluidaEm: concluida ? agora : null });
+  else if (concluida && !registro.concluidaEm) registro.concluidaEm = agora;
+}
+
+/** Imita salvar_narrativa, excluir_narrativa e concluir_etapa(3). */
+function fonteDasNarrativasDaPrevia(): FonteDasNarrativas {
+  return {
+    async listar() {
+      return structuredClone([...estado().narrativas].sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm)));
+    },
+    async salvar(dados) {
+      if (!CODIGOS_DAS_CATEGORIAS.includes(dados.categoria) || !dados.titulo.trim()) {
+        throw new FalhaNoBanco('previa_dados', 'dados_invalidos');
+      }
+      if (dados.situacao === 'aprovado_para_publicacao' && precisaDeAutorizacao(dados.campos)) {
+        throw new FalhaNoBanco('previa_autorizacao', 'autorizacao_pendente');
+      }
+      const agora = new Date().toISOString();
+      const lista = estado().narrativas;
+      let id = dados.id;
+      if (id === null) {
+        id = `00000000-0000-4000-c000-${String(lista.length + 1).padStart(12, '0')}`;
+        lista.push({
+          id,
+          categoria: dados.categoria,
+          titulo: dados.titulo,
+          campos: structuredClone(dados.campos),
+          situacao: dados.situacao,
+          versao: 1,
+          criadoEm: agora,
+          atualizadoEm: agora,
+        });
+      } else {
+        const atual = lista.find((narrativa) => narrativa.id === id);
+        if (!atual) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+        if (atual.versao !== dados.versaoEsperada) throw new FalhaNoBanco('previa_conflito', 'conflito_de_versao');
+        Object.assign(atual, {
+          categoria: dados.categoria,
+          titulo: dados.titulo,
+          campos: structuredClone(dados.campos),
+          situacao: dados.situacao,
+          versao: atual.versao + 1,
+          atualizadoEm: agora,
+        });
+      }
+      marcarEtapaDaPrevia(3, false);
+      return id;
+    },
+    async excluir(id) {
+      const lista = estado().narrativas;
+      const indice = lista.findIndex((narrativa) => narrativa.id === id);
+      if (indice < 0) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+      lista.splice(indice, 1);
+    },
+    async concluirEtapa() {
+      if (estado().narrativas.length < MINIMO_PARA_CONCLUIR) throw new FalhaNoBanco('previa_etapa', 'etapa_incompleta');
+      marcarEtapaDaPrevia(3, true);
+    },
+  };
+}
+
+/** Imita as funções do mapa de autoridade. */
+function fonteDaAutoridadeDaPrevia(): FonteDaAutoridade {
+  return {
+    async mapa() {
+      return structuredClone(estado().autoridade);
+    },
+    async salvarMapa(fontes, territorios) {
+      Object.assign(estado().autoridade, {
+        fontes: structuredClone(fontes),
+        territorios: [...territorios],
+        atualizadoEm: new Date().toISOString(),
+      });
+      marcarEtapaDaPrevia(4, false);
+    },
+    async registrarAtividade(codigo, feita, registro) {
+      if (!CODIGOS_DAS_ATIVIDADES.includes(codigo)) throw new FalhaNoBanco('previa_dados', 'dados_invalidos');
+      estado().autoridade.atividades[codigo] = { feita, registro, em: new Date().toISOString() };
+      marcarEtapaDaPrevia(4, false);
+    },
+    async editarPlano(versaoEsperada, plano) {
+      const mapa = estado().autoridade;
+      if (!mapa.plano) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+      if (mapa.planoVersao !== versaoEsperada) throw new FalhaNoBanco('previa_conflito', 'conflito_de_versao');
+      mapa.plano = structuredClone(plano);
+      mapa.planoVersao += 1;
+      return mapa.planoVersao;
+    },
+    async concluirEtapa() {
+      if (faltasDoMapa(estado().autoridade).length) throw new FalhaNoBanco('previa_etapa', 'etapa_incompleta');
+      marcarEtapaDaPrevia(4, true);
+    },
+  };
+}
+
 export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
   const loja = await cookies();
   const logado = () => loja.get(COOKIE_DA_PREVIA)?.value === PESSOA.id;
@@ -443,8 +549,18 @@ export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
       estado().perfil.nome = nome;
     },
     async exportarDados() {
-      const { perfil, acesso, etapas, diagnosticos } = estado();
-      return { perfil, acessos: [acesso], compras: [], etapas_da_configuracao: etapas, diagnosticos };
+      const { perfil, acesso, etapas, diagnosticos, identidade, dna, narrativas, autoridade } = estado();
+      return {
+        perfil,
+        acessos: [acesso],
+        compras: [],
+        etapas_da_configuracao: etapas,
+        diagnosticos,
+        questionario_de_identidade: identidade,
+        dna,
+        narrativas,
+        mapa_de_autoridade: autoridade,
+      };
     },
     async conferirCodigo(email, codigo) {
       if (estado().codigos.get(email) !== codigo) return 'errado';
@@ -459,6 +575,8 @@ export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
     diagnostico: fonteDoDiagnosticoDaPrevia(logado),
     ia: fonteDoUsoDeIaDaPrevia(),
     dna: fonteDoDnaDaPrevia(),
+    narrativas: fonteDasNarrativasDaPrevia(),
+    autoridade: fonteDaAutoridadeDaPrevia(),
   };
 }
 
@@ -518,6 +636,13 @@ export function fonteDoServidorDaPrevia(): FonteDoServidor {
         aprovadoEm: null,
       });
       return versao;
+    },
+    async salvarPlanoDeAutoridade(_usuarioId, plano) {
+      const mapa = estado().autoridade;
+      mapa.plano = structuredClone(plano);
+      mapa.planoGeradoEm = new Date().toISOString();
+      mapa.planoVersao += 1;
+      return mapa.planoVersao;
     },
     async salvarInterpretacao(_usuarioId, diagnosticoId, interpretacao) {
       const diagnostico = estado().diagnosticos.find((item) => item.id === diagnosticoId && item.concluidoEm);

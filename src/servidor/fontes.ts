@@ -1,10 +1,12 @@
 import 'server-only';
+import type { EntradaDaFonte, Fonte, MapaDeAutoridade, PlanoSalvo } from '../nucleo/autoridade';
 import type { Conteudo, Papel, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
 import type { Diagnostico, ResultadoSalvo } from '../nucleo/diagnostico';
 import type { DnaSalvo, RespostaDeIdentidade, RespostasDeIdentidade, VersaoDoDna } from '../nucleo/dna';
 import type { InterpretacaoSalva } from '../nucleo/interpretacao/esquema';
 import type { Dimensao, RespostaDeContexto, RespostaDoItem } from '../nucleo/indice';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
+import type { CamposDaNarrativa, Narrativa, SituacaoDaNarrativa } from '../nucleo/narrativas';
 import { modoDePrevia } from './ambiente';
 import { emailDoResend, type EnvioDeEmail } from './email';
 
@@ -55,6 +57,37 @@ export interface FonteDaSessao {
   ia: FonteDoUsoDeIa;
   /** Questionário de identidade e versões do DNA da própria pessoa. */
   dna: FonteDoDna;
+  /** Banco de narrativas da própria pessoa. */
+  narrativas: FonteDasNarrativas;
+  /** Mapa, atividades e plano de autoridade da própria pessoa. */
+  autoridade: FonteDaAutoridade;
+}
+
+export interface FonteDasNarrativas {
+  /** Da mais recente para a mais antiga. */
+  listar(): Promise<Narrativa[]>;
+  /** Cria (id null) ou atualiza uma história; devolve o id. */
+  salvar(dados: {
+    id: string | null;
+    versaoEsperada: number;
+    categoria: string;
+    titulo: string;
+    campos: CamposDaNarrativa;
+    situacao: SituacaoDaNarrativa;
+  }): Promise<string>;
+  excluir(id: string): Promise<void>;
+  /** Conclui a etapa 3 (o banco confere o mínimo de histórias). */
+  concluirEtapa(): Promise<void>;
+}
+
+export interface FonteDaAutoridade {
+  mapa(): Promise<MapaDeAutoridade>;
+  salvarMapa(fontes: Record<Fonte, EntradaDaFonte[]>, territorios: string[]): Promise<void>;
+  registrarAtividade(codigo: string, feita: boolean, registro: string): Promise<void>;
+  /** Salva o plano editado pela pessoa e devolve a versão nova. */
+  editarPlano(versaoEsperada: number, plano: PlanoSalvo): Promise<number>;
+  /** Conclui a etapa 4 (o banco confere o mapa mínimo). */
+  concluirEtapa(): Promise<void>;
 }
 
 export interface FonteDoDna {
@@ -161,6 +194,8 @@ export interface FonteDoServidor {
   salvarInterpretacao(usuarioId: string, diagnosticoId: string, interpretacao: InterpretacaoSalva): Promise<void>;
   /** Grava o DNA gerado pela IA como versão nova e devolve o número. */
   salvarDnaGerado(usuarioId: string, conteudo: DnaSalvo, modelo: string): Promise<number>;
+  /** Grava o plano inicial de autoridade gerado pela IA (substitui o anterior) e devolve a versão. */
+  salvarPlanoDeAutoridade(usuarioId: string, plano: PlanoSalvo): Promise<number>;
 }
 
 /** Recusas que o próprio banco explica (funções do painel e do login). */
@@ -181,6 +216,8 @@ export const RECUSAS_DO_BANCO = [
   'em_andamento',
   'limite_atingido',
   'orcamento_esgotado',
+  'etapa_incompleta',
+  'autorizacao_pendente',
 ] as const;
 
 export type RecusaDoBanco = (typeof RECUSAS_DO_BANCO)[number];

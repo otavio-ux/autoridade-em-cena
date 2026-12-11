@@ -122,8 +122,8 @@ export function mensagemDoDna(
   ];
 }
 
-/** Autoelogios que só valem com prova dita pela própria pessoa (regra do DNA). */
-const PROIBIDAS = [
+/** Autoelogios que só valem com prova dita pela própria pessoa (regra do DNA, vale também para o plano de autoridade). */
+export const AUTOELOGIOS_SEM_PROVA = [
   { padrao: /refer[eê]ncia no mercado/i, frase: 'referência no mercado' },
   { padrao: /refer[eê]ncia nacional/i, frase: 'referência nacional' },
   { padrao: /maior especialista/i, frase: 'maior especialista' },
@@ -136,7 +136,7 @@ export function conferirDna(dados: DnaGerado, textoDaPessoa: string): Conferenci
     if (item.item !== esperado) erros.push(`itens.${indice}.item deve ser "${esperado}" (ordem fixa dos 17 itens).`);
     if (item.origem !== 'hipotese' && !item.base.trim())
       erros.push(`itens.${indice}.base: diga em que resposta o item se apoia (ou use origem hipotese).`);
-    for (const { padrao, frase } of PROIBIDAS) {
+    for (const { padrao, frase } of AUTOELOGIOS_SEM_PROVA) {
       if (padrao.test(item.texto) && !padrao.test(textoDaPessoa)) {
         erros.push(`itens.${indice}.texto: a pessoa não disse nem provou "${frase}". Use "hipótese a validar" ou retire.`);
       }
@@ -145,7 +145,7 @@ export function conferirDna(dados: DnaGerado, textoDaPessoa: string): Conferenci
   return { erros, avisos: [] };
 }
 
-function semTravessao(texto: string): string {
+export function semTravessao(texto: string): string {
   return texto.replace(/\s*\u2014\s*/g, ', ');
 }
 

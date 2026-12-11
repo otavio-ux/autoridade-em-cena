@@ -1,6 +1,7 @@
 import 'server-only';
 import { lerConfiguracaoDeIA, type ConfiguracaoDeIA } from '../../nucleo/ia/config';
 import type { DependenciasDeIA, PedidoAoProvedor, ProvedorDeIA, RespostaDoProvedor } from '../../nucleo/ia/tipos';
+import { PlanoGeradoSchema, type PlanoGerado } from '../../nucleo/autoridade/esquema';
 import { DnaGeradoSchema, ITENS_DO_DNA, type DnaGerado } from '../../nucleo/dna/esquema';
 import { DIMENSOES } from '../../nucleo/indice';
 import { InterpretacaoSchema, type Interpretacao } from '../../nucleo/interpretacao/esquema';
@@ -67,6 +68,35 @@ function exemploDeDna(): DnaGerado {
   };
 }
 
+function exemploDePlano(pedido: PedidoAoProvedor): PlanoGerado {
+  const mensagem = pedido.mensagem.map((bloco) => bloco.texto).join('\n');
+  const sistema = pedido.sistema.map((bloco) => bloco.texto).join('\n');
+  const territorios = [...mensagem.matchAll(/^- território: (.+)$/gm)].map((linha) => linha[1]!.trim()).slice(0, 3);
+  const atividade = /^- (AT\d\d): /m.exec(sistema)?.[1] ?? null;
+  const fontes = ['conhecimento', 'experiencia', 'visao', 'prova'] as const;
+  const formatos = ['dica', 'historia', 'opiniao', 'conversa'] as const;
+  return {
+    associacaoCentral: '[Prévia local] A ideia que você quer que as pessoas associem a você aparece aqui, em uma frase.',
+    territorios: territorios.map((territorio) => ({
+      territorio,
+      porque: '[Prévia local] Por que este território entra no plano, ligado ao seu mapa e ao seu DNA.',
+    })),
+    semanas: [1, 2, 3, 4].map((semana) => ({
+      semana,
+      foco: `[Prévia local] Foco da semana ${semana}`,
+      acoes: [0, 1].map((posicao) => ({
+        acao: `[Prévia local] Ação ${posicao + 1} da semana ${semana}, a partir de uma entrada do seu mapa.`,
+        fonte: fontes[(semana + posicao - 1) % 4]!,
+        formato: formatos[(semana + posicao - 1) % 4]!,
+        atividade: semana === 1 && posicao === 0 ? atividade : null,
+        entrega: '[Prévia local] O que registrar.',
+      })),
+    })),
+    provasQueFaltam: ['[Prévia local] Uma evidência que ainda falta e como conseguir.'],
+    cuidados: ['[Prévia local] Um cuidado específico para você.'],
+  };
+}
+
 const provedorDaPrevia: ProvedorDeIA = {
   nome: 'previa',
   async gerar(pedido): Promise<RespostaDoProvedor> {
@@ -75,7 +105,9 @@ const provedorDaPrevia: ProvedorDeIA = {
         ? exemploDeInterpretacao(pedido)
         : pedido.esquema === DnaGeradoSchema
           ? exemploDeDna()
-          : null;
+          : pedido.esquema === PlanoGeradoSchema
+            ? exemploDePlano(pedido)
+            : null;
     if (!exemplo) throw new Error('prévia local: tarefa de IA sem exemplo');
     await new Promise((resolver) => setTimeout(resolver, 600));
     return {
