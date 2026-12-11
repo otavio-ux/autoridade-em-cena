@@ -73,6 +73,10 @@ try {
   }
   console.log(`migrações: ${novas} nova(s), ${arquivos.length} no total`);
 
+  // A API do Supabase (PostgREST) guarda o esquema em memória: o aviso faz tabelas e funções novas valerem na hora.
+  await sql`notify pgrst, 'reload schema'`;
+  console.log('migrações: API avisada para recarregar o esquema');
+
   // Papéis do painel (autora e equipe), pelas listas de e-mails da Vercel.
   if (process.env.EMAILS_DA_AUTORA !== undefined || process.env.EMAILS_DA_EQUIPE !== undefined) {
     const [linha] = await sql`
