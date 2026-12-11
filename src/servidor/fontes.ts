@@ -1,6 +1,7 @@
 import 'server-only';
 import type { Conteudo, Papel, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
 import type { Diagnostico, ResultadoSalvo } from '../nucleo/diagnostico';
+import type { InterpretacaoSalva } from '../nucleo/interpretacao/esquema';
 import type { Dimensao, RespostaDeContexto, RespostaDoItem } from '../nucleo/indice';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
 import { modoDePrevia } from './ambiente';
@@ -49,6 +50,34 @@ export interface FonteDaSessao {
   conteudo: FonteDoConteudo;
   /** Diagnósticos da própria pessoa. */
   diagnostico: FonteDoDiagnostico;
+  /** Uso da IA: o da pessoa, e o do mês para a equipe. */
+  ia: FonteDoUsoDeIa;
+}
+
+export interface UsoDoMes {
+  concluidas: number;
+  falhas: number;
+  pessoas: number;
+  custoUsd: number;
+  orcamentoUsd: number;
+  limitePorEtapa: number;
+}
+
+export interface FonteDoUsoDeIa {
+  minhasGeracoes(etapa: number): Promise<{ usadas: number; limite: number }>;
+  /** Só equipe e autora. */
+  usoDoMes(): Promise<UsoDoMes>;
+}
+
+export type TarefaDeIa = 'interpretacao_do_diagnostico' | 'dna' | 'plano_de_autoridade';
+
+export interface FimDaGeracao {
+  situacao: 'concluida' | 'falhou';
+  modelo: string | null;
+  uso: { entrada: number; saida: number; cacheEscrita: number; cacheLeitura: number };
+  custoUsd: number | null;
+  chamadas: number;
+  erro: string | null;
 }
 
 export interface FonteDoDiagnostico {
@@ -69,7 +98,7 @@ export interface FonteDoDiagnostico {
  */
 export interface FonteDoConteudo {
   resumos(secao?: string): Promise<ResumoDoConteudo[]>;
-  itens(filtro: { secao?: string; tipos?: readonly string[] }): Promise<Conteudo[]>;
+  itens(filtro: { secao?: string; secoes?: readonly string[]; tipos?: readonly string[] }): Promise<Conteudo[]>;
   item(id: string): Promise<Conteudo | null>;
   historico(id: string): Promise<VersaoDoConteudo[]>;
   /** Salva uma versão nova e devolve o número dela. */
@@ -112,6 +141,10 @@ export interface FonteDoServidor {
   excluirPessoa(usuarioId: string): Promise<void>;
   /** Define os papéis de equipe e autora a partir das listas de e-mails. */
   sincronizarPapeis(autoras: readonly string[], equipe: readonly string[]): Promise<void>;
+  /** Reserva uma geração com IA (limite da etapa, orçamento do mês, uma por vez) e devolve o id. */
+  reservarGeracao(usuarioId: string, tarefa: TarefaDeIa, etapa: number): Promise<string>;
+  finalizarGeracao(id: string, fim: FimDaGeracao): Promise<void>;
+  salvarInterpretacao(usuarioId: string, diagnosticoId: string, interpretacao: InterpretacaoSalva): Promise<void>;
 }
 
 /** Recusas que o próprio banco explica (funções do painel e do login). */
@@ -129,6 +162,9 @@ export const RECUSAS_DO_BANCO = [
   'codigo_invalido',
   'resposta_invalida',
   'prioridades_invalidas',
+  'em_andamento',
+  'limite_atingido',
+  'orcamento_esgotado',
 ] as const;
 
 export type RecusaDoBanco = (typeof RECUSAS_DO_BANCO)[number];

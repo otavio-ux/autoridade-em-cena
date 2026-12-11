@@ -24,6 +24,9 @@ function servidorDeTeste(inicial: Record<string, { usuarioId: string; acessoAtiv
     gerarCodigo: vi.fn(async () => '482913'),
     excluirPessoa: vi.fn(async () => undefined),
     sincronizarPapeis: vi.fn(async () => undefined),
+    reservarGeracao: vi.fn(async () => 'geracao'),
+    finalizarGeracao: vi.fn(async () => undefined),
+    salvarInterpretacao: vi.fn(async () => undefined),
   };
   return servidor;
 }

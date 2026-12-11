@@ -38,7 +38,9 @@ export default async function SecaoDoPainel({ params, searchParams }: PageProps<
           <BarraDeAprovacao aprovados={contagem.aprovado} total={contagem.total} />
         </div>
         {Number.isInteger(quantosAprovados) && quantosAprovados >= 0 ? (
-          <MensagemDeSucesso>{quantosAprovados === 1 ? '1 item aprovado.' : `${quantosAprovados} itens aprovados.`}</MensagemDeSucesso>
+          <MensagemDeSucesso>
+            {quantosAprovados === 1 ? '1 item aprovado.' : `${quantosAprovados} itens aprovados.`}
+          </MensagemDeSucesso>
         ) : null}
       </CabecalhoDaPagina>
 
@@ -65,8 +67,8 @@ export default async function SecaoDoPainel({ params, searchParams }: PageProps<
                     {item.titulo}
                   </span>
                   <span className="mt-1 block text-[0.9375rem]">
-                    {item.situacao === 'aprovado' ? 'Aprovado' : 'Aguardando aprovação'}, {NOMES_DOS_ROTULOS[item.rotulo].toLowerCase()},
-                    versão {item.versao}
+                    {item.situacao === 'aprovado' ? 'Aprovado' : 'Aguardando aprovação'},{' '}
+                    {NOMES_DOS_ROTULOS[item.rotulo].toLowerCase()}, versão {item.versao}
                   </span>
                 </span>
               </Link>

@@ -16,6 +16,7 @@
     "conferir": "npm run tipos && npm run teste"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/playfair-display": "^5.3.1",
     "@supabase/ssr": "^0.12.7",

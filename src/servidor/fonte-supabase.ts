@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { z } from 'zod';
 import type { Conteudo, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
 import { lerRespostas, RESULTADO_SALVO, type Diagnostico } from '../nucleo/diagnostico';
+import { InterpretacaoSalvaSchema } from '../nucleo/interpretacao/esquema';
 import { DIMENSOES } from '../nucleo/indice';
 import { LIMITES_DA_ENTRADA } from '../nucleo/entrada';
 import { lerChaveSecreta, lerSupabase } from './ambiente';
@@ -16,6 +17,7 @@ import {
   type FonteDoConteudo,
   type FonteDoDiagnostico,
   type FonteDoServidor,
+  type FonteDoUsoDeIa,
   type Perfil,
   type RecusaDoBanco,
   type ResultadoDaTentativa,
@@ -129,16 +131,23 @@ function fonteDoConteudoDoSupabase(supabase: SupabaseClient): FonteDoConteudo {
       if (secao) consulta = consulta.eq('secao', secao);
       const { data, error } = await consulta.order('secao').order('ordem').limit(1000);
       if (error) throw falha('conteudo_resumos', error);
-      return z.array(RESUMO).parse(data ?? []).map(paraResumo);
+      return z
+        .array(RESUMO)
+        .parse(data ?? [])
+        .map(paraResumo);
     },
 
-    async itens({ secao, tipos }) {
+    async itens({ secao, secoes, tipos }) {
       let consulta = supabase.from('conteudos').select(`${COLUNAS_DO_RESUMO}, dados, fonte`);
       if (secao) consulta = consulta.eq('secao', secao);
+      if (secoes?.length) consulta = consulta.in('secao', [...secoes]);
       if (tipos?.length) consulta = consulta.in('tipo', [...tipos]);
       const { data, error } = await consulta.order('ordem').limit(500);
       if (error) throw falha('conteudo_itens', error);
-      return z.array(CONTEUDO).parse(data ?? []).map(paraConteudo);
+      return z
+        .array(CONTEUDO)
+        .parse(data ?? [])
+        .map(paraConteudo);
     },
 
     async item(id) {
@@ -215,11 +224,14 @@ const DIAGNOSTICO = z.object({
   iniciado_em: z.string(),
   atualizado_em: z.string(),
   concluido_em: z.string().nullable(),
+  interpretacao: z.unknown().nullable(),
+  interpretacao_gerada_em: z.string().nullable(),
 });
 
 function paraDiagnostico(linha: unknown): Diagnostico {
   const lido = DIAGNOSTICO.parse(linha);
   const resultado = lido.resultado === null ? null : RESULTADO_SALVO.safeParse(lido.resultado);
+  const interpretacao = lido.interpretacao === null ? null : InterpretacaoSalvaSchema.safeParse(lido.interpretacao);
   return {
     id: lido.id,
     conteudoUsado: Object.fromEntries(
@@ -231,6 +243,8 @@ function paraDiagnostico(linha: unknown): Diagnostico {
     iniciadoEm: lido.iniciado_em,
     atualizadoEm: lido.atualizado_em,
     concluidoEm: lido.concluido_em,
+    interpretacao: interpretacao?.success ? interpretacao.data : null,
+    interpretacaoGeradaEm: interpretacao?.success ? lido.interpretacao_gerada_em : null,
   };
 }
 
@@ -239,7 +253,9 @@ function fonteDoDiagnosticoDoSupabase(supabase: SupabaseClient): FonteDoDiagnost
     async listar() {
       const { data, error } = await supabase
         .from('diagnosticos')
-        .select('id, conteudo_usado, respostas, resultado, prioridades_escolhidas, iniciado_em, atualizado_em, concluido_em')
+        .select(
+          'id, conteudo_usado, respostas, resultado, prioridades_escolhidas, iniciado_em, atualizado_em, concluido_em, interpretacao, interpretacao_gerada_em',
+        )
         .order('iniciado_em', { ascending: false })
         .limit(24);
       if (error) throw falha('diagnostico_listar', error);
@@ -268,6 +284,38 @@ function fonteDoDiagnosticoDoSupabase(supabase: SupabaseClient): FonteDoDiagnost
       if (!ID.test(id)) throw new FalhaNoBanco('diagnostico_id', 'nao_encontrado');
       const { error } = await supabase.rpc('escolher_prioridades_do_diagnostico', { p_id: id, p_prioridades: prioridades });
       if (error) throw falha('diagnostico_prioridades', error);
+    },
+  };
+}
+
+const USO_DO_MES = z.object({
+  concluidas: z.number(),
+  falhas: z.number(),
+  pessoas: z.number(),
+  custo_usd: z.coerce.number(),
+  orcamento_usd: z.coerce.number(),
+  limite_por_etapa: z.number(),
+});
+
+function fonteDoUsoDeIaDoSupabase(supabase: SupabaseClient): FonteDoUsoDeIa {
+  return {
+    async minhasGeracoes(etapa) {
+      const { data, error } = await supabase.rpc('minhas_geracoes', { p_etapa: etapa });
+      if (error) throw falha('ia_minhas_geracoes', error);
+      return z.object({ usadas: z.number(), limite: z.number() }).parse(data);
+    },
+    async usoDoMes() {
+      const { data, error } = await supabase.rpc('uso_de_ia_do_mes');
+      if (error) throw falha('ia_uso_do_mes', error);
+      const uso = USO_DO_MES.parse(data);
+      return {
+        concluidas: uso.concluidas,
+        falhas: uso.falhas,
+        pessoas: uso.pessoas,
+        custoUsd: uso.custo_usd,
+        orcamentoUsd: uso.orcamento_usd,
+        limitePorEtapa: uso.limite_por_etapa,
+      };
     },
   };
 }
@@ -383,6 +431,7 @@ export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
 
     conteudo: fonteDoConteudoDoSupabase(supabase),
     diagnostico: fonteDoDiagnosticoDoSupabase(supabase),
+    ia: fonteDoUsoDeIaDoSupabase(supabase),
   };
 }
 
@@ -414,7 +463,7 @@ export function fonteDoServidorDoSupabase(): FonteDoServidor {
 
   async function rpc(funcao: string, argumentos: Record<string, unknown>): Promise<unknown> {
     const { data, error } = await supabase.rpc(funcao, argumentos);
-    if (error) throw new FalhaNoBanco(`${funcao}_${codigoDoErro(error)}`);
+    if (error) throw falha(funcao, error);
     return data;
   }
 
@@ -483,6 +532,32 @@ export function fonteDoServidorDoSupabase(): FonteDoServidor {
 
     async sincronizarPapeis(autoras, equipe) {
       await rpc('sincronizar_papeis', { p_autoras: [...autoras], p_equipe: [...equipe] });
+    },
+
+    async reservarGeracao(usuarioId, tarefa, etapa) {
+      const { data, error } = await supabase.rpc('reservar_geracao', { p_usuario: usuarioId, p_tarefa: tarefa, p_etapa: etapa });
+      if (error) throw falha('reservar_geracao', error);
+      return z.string().parse(data);
+    },
+
+    async finalizarGeracao(id, fim) {
+      await rpc('finalizar_geracao', {
+        p_id: id,
+        p_situacao: fim.situacao,
+        p_modelo: fim.modelo,
+        p_uso: fim.uso,
+        p_custo_usd: fim.custoUsd,
+        p_chamadas: fim.chamadas,
+        p_erro: fim.erro,
+      });
+    },
+
+    async salvarInterpretacao(usuarioId, diagnosticoId, interpretacao) {
+      await rpc('salvar_interpretacao_do_diagnostico', {
+        p_usuario: usuarioId,
+        p_id: diagnosticoId,
+        p_interpretacao: interpretacao,
+      });
     },
   };
 }

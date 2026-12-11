@@ -115,7 +115,12 @@ export function EditorDoConteudo({
   const [estado, salvar, salvando] = useActionState(salvarConteudoAcao, FORMULARIO_INICIAL);
   const idDaMensagem = useId();
   return (
-    <form action={salvar} noValidate className="mt-8 space-y-6" aria-describedby={estado.situacao === 'erro' ? idDaMensagem : undefined}>
+    <form
+      action={salvar}
+      noValidate
+      className="mt-8 space-y-6"
+      aria-describedby={estado.situacao === 'erro' ? idDaMensagem : undefined}
+    >
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="versao" value={versao} />
       <div>

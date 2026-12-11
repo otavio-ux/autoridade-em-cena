@@ -16,8 +16,10 @@ import {
 } from '@/src/nucleo/indice';
 import { dataCurta, dataPorExtenso } from '@/src/nucleo/textos';
 import { lerDiagnosticos } from '@/src/servidor/diagnostico';
+import { fonteDaSessao } from '@/src/servidor/fontes';
 import { exigirPessoa } from '@/src/servidor/sessao';
-import { AjusteDoPlano, BotaoDeComecar } from './Formularios';
+import { AjusteDoPlano, BotaoDeComecar, GerarLeitura } from './Formularios';
+import { LeituraDaIa } from './LeituraDaIa';
 
 export const metadata: Metadata = { title: 'Meu diagnóstico' };
 
@@ -40,9 +42,20 @@ function parteParaContinuar(diagnostico: Diagnostico, conteudo: ConteudoDoDiagno
   return 'revisao';
 }
 
-function EmAndamento({ diagnostico, conteudo, reavaliacao }: { diagnostico: Diagnostico; conteudo: ConteudoDoDiagnostico; reavaliacao: boolean }) {
+function EmAndamento({
+  diagnostico,
+  conteudo,
+  reavaliacao,
+}: {
+  diagnostico: Diagnostico;
+  conteudo: ConteudoDoDiagnostico;
+  reavaliacao: boolean;
+}) {
   const total = conteudo.perguntas.length + CODIGOS_DOS_ITENS.length;
-  const feitas = respondidas(diagnostico.respostas, [...conteudo.perguntas.map((pergunta) => pergunta.codigo), ...CODIGOS_DOS_ITENS]);
+  const feitas = respondidas(diagnostico.respostas, [
+    ...conteudo.perguntas.map((pergunta) => pergunta.codigo),
+    ...CODIGOS_DOS_ITENS,
+  ]);
   return (
     <div className="border-l-2 border-vinho py-1 pl-5">
       <p className="font-semibold">{reavaliacao ? 'Reavaliação em andamento' : 'Diagnóstico em andamento'}</p>
@@ -94,13 +107,13 @@ export default async function MeuDiagnostico() {
           <Secao id="como-funciona" titulo="Como funciona" semDivisoria>
             <div className="mt-5 max-w-[38rem] space-y-4">
               <p>
-                São duas partes. Primeiro, {conteudo.perguntas.length} perguntas sobre o seu contexto: o que você faz, para
-                quem e o que quer conquistar. Elas orientam o plano e não entram na nota.
+                São duas partes. Primeiro, {conteudo.perguntas.length} perguntas sobre o seu contexto: o que você faz, para quem e
+                o que quer conquistar. Elas orientam o plano e não entram na nota.
               </p>
               <p>
-                Depois, {CODIGOS_DOS_ITENS.length} afirmações sobre como você se comunica hoje, nas cinco dimensões:
-                Identidade, Narrativa, Performance, Influência e Autoridade. Para cada uma, você indica em que medida consegue
-                fazer aquilo nas situações reais. Só essas respostas formam o Índice.
+                Depois, {CODIGOS_DOS_ITENS.length} afirmações sobre como você se comunica hoje, nas cinco dimensões: Identidade,
+                Narrativa, Performance, Influência e Autoridade. Para cada uma, você indica em que medida consegue fazer aquilo
+                nas situações reais. Só essas respostas formam o Índice.
               </p>
               <p>Você pode parar e continuar depois: cada resposta fica salva.</p>
             </div>
@@ -126,6 +139,12 @@ export default async function MeuDiagnostico() {
   const fortes = resultado.dimensoes.filter((dimensao) => dimensao.nota !== null && dimensao.nota === maiorNota && maiorNota > 0);
   const semNota = resultado.dimensoes.filter((dimensao) => dimensao.nota === null).map((dimensao) => dimensao.dimensao);
   const reavaliarEm = new Date(new Date(ultimo.concluidoEm!).getTime() + 30 * 24 * 60 * 60 * 1000);
+  const fonte = await fonteDaSessao();
+  const [geracoes, laboratorio] = await Promise.all([
+    fonte.ia.minhasGeracoes(1),
+    ultimo.interpretacao ? fonte.conteudo.itens({ secao: 'laboratorio', tipos: ['exercicio'] }) : Promise.resolve([]),
+  ]);
+  const exercicios = new Map(laboratorio.map((item) => [Number(item.dados.numero), String(item.dados.titulo ?? '')]));
   const anterior = concluidos[1] ?? null;
   const comparacao = anterior?.resultado ? compararResultados(anterior.resultado, resultado) : null;
   const podeRefazer = !emAndamento && conteudo.disponivel;
@@ -163,15 +182,15 @@ export default async function MeuDiagnostico() {
         ) : (
           <p className="mt-5 max-w-[38rem]">
             Sem Índice nesta aplicação: {lista(semNota)} {semNota.length === 1 ? 'ficou' : 'ficaram'} com menos de{' '}
-            {MINIMO_DE_VALIDAS} respostas de 1 a 5. O Índice só é calculado com as cinco dimensões. Refaça o diagnóstico
-            quando tiver vivido mais dessas situações.
+            {MINIMO_DE_VALIDAS} respostas de 1 a 5. O Índice só é calculado com as cinco dimensões. Refaça o diagnóstico quando
+            tiver vivido mais dessas situações.
           </p>
         )}
         {resultado.indice !== null && resultado.provisorio ? (
           <p className="mt-6 max-w-[38rem]">
             <span className="font-semibold">Índice provisório.</span> {CODIGOS_DOS_ITENS.length - resultado.validas}{' '}
-            {CODIGOS_DOS_ITENS.length - resultado.validas === 1 ? 'afirmação ficou' : 'afirmações ficaram'} sem nota de 1 a 5
-            e não {CODIGOS_DOS_ITENS.length - resultado.validas === 1 ? 'entrou' : 'entraram'} na conta (nunca contam como zero).
+            {CODIGOS_DOS_ITENS.length - resultado.validas === 1 ? 'afirmação ficou' : 'afirmações ficaram'} sem nota de 1 a 5 e
+            não {CODIGOS_DOS_ITENS.length - resultado.validas === 1 ? 'entrou' : 'entraram'} na conta (nunca contam como zero).
           </p>
         ) : null}
       </Secao>
@@ -259,6 +278,29 @@ export default async function MeuDiagnostico() {
         </Secao>
       ) : null}
 
+      {prioridades.length ? (
+        <Secao
+          id="leitura-da-ia"
+          titulo="Leitura da sua IA de comunicação"
+          descricao="A IA de comunicação da Autoridade em Cena, configurada com o Método PALCO de Aliny Mariano, lê o seu diagnóstico e transforma a prioridade em quatro semanas de prática."
+        >
+          {ultimo.interpretacao ? (
+            <LeituraDaIa
+              interpretacao={ultimo.interpretacao}
+              geradaEm={ultimo.interpretacaoGeradaEm}
+              prioridadeAtual={prioridades[0]!}
+              exercicios={exercicios}
+            />
+          ) : null}
+          <GerarLeitura
+            id={ultimo.id}
+            restantes={Math.max(0, geracoes.limite - geracoes.usadas)}
+            limite={geracoes.limite}
+            jaTem={ultimo.interpretacao !== null}
+          />
+        </Secao>
+      ) : null}
+
       <Secao id="como-ler" titulo="Como ler este resultado">
         <div className="mt-4 max-w-[38rem] space-y-3">
           <p>
@@ -280,65 +322,65 @@ export default async function MeuDiagnostico() {
               {convite.pergunta}
             </p>
             <p>
-              Guarde no seu aparelho para comparar com o seu treino mais adiante. Sem câmera, vale gravar só o áudio ou
-              escrever o texto. A plataforma não recebe o vídeo, e ele não muda o seu Índice.
+              Guarde no seu aparelho para comparar com o seu treino mais adiante. Sem câmera, vale gravar só o áudio ou escrever o
+              texto. A plataforma não recebe o vídeo, e ele não muda o seu Índice.
             </p>
           </div>
         </Secao>
       ) : null}
 
       {podeRefazer || comparacao || concluidos.length > 1 ? (
-      <Secao id="historico" titulo="Reavaliação e histórico" semDivisoria>
-        {podeRefazer ? (
-          <div className="mt-6">
-            <p className="mb-5 max-w-[38rem]">
-              Ao refazer, as respostas de contexto vêm preenchidas para você revisar; as afirmações começam em branco.
-            </p>
-            <BotaoDeComecar rotulo="Refazer o diagnóstico" />
-          </div>
-        ) : null}
-
-        {comparacao && anterior ? (
-          <div className="mt-10">
-            <h3 className="text-[1.375rem]">Desde a aplicação de {dataCurta(anterior.concluidoEm!)}</h3>
-            {conjuntoMudou(anterior.conteudoUsado, ultimo.conteudoUsado) ? (
-              <p className="mt-2 max-w-[38rem]">
-                Algumas afirmações ou a escala mudaram entre as duas aplicações. Compare com cuidado.
+        <Secao id="historico" titulo="Reavaliação e histórico" semDivisoria>
+          {podeRefazer ? (
+            <div className="mt-6">
+              <p className="mb-5 max-w-[38rem]">
+                Ao refazer, as respostas de contexto vêm preenchidas para você revisar; as afirmações começam em branco.
               </p>
-            ) : null}
-            <ul className="mt-4 border-t border-cinza-claro">
-              <li className="flex justify-between border-b border-cinza-claro py-3">
-                <span className="font-semibold">Índice</span>
-                <span>{comparacao.indice === null ? 'Sem comparação' : formatarDiferenca(comparacao.indice)}</span>
-              </li>
-              {comparacao.dimensoes.map((item) => (
-                <li key={item.dimensao} className="flex justify-between border-b border-cinza-claro py-3">
-                  <span>{item.dimensao}</span>
-                  <span>{item.diferenca === null ? 'Sem comparação' : formatarDiferenca(item.diferenca)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+              <BotaoDeComecar rotulo="Refazer o diagnóstico" />
+            </div>
+          ) : null}
 
-        {concluidos.length > 1 ? (
-          <div className="mt-10">
-            <h3 className="text-[1.375rem]">Aplicações</h3>
-            <ol className="mt-4 border-t border-cinza-claro">
-              {concluidos.map((diagnostico) => (
-                <li key={diagnostico.id} className="flex flex-wrap justify-between gap-x-6 border-b border-cinza-claro py-3">
-                  <span>{dataCurta(diagnostico.concluidoEm!)}</span>
-                  <span>
-                    {diagnostico.resultado?.indice === null || diagnostico.resultado === null
-                      ? 'Sem Índice'
-                      : `Índice ${diagnostico.resultado.indice}${diagnostico.resultado.provisorio ? ', provisório' : ''}`}
-                  </span>
+          {comparacao && anterior ? (
+            <div className="mt-10">
+              <h3 className="text-[1.375rem]">Desde a aplicação de {dataCurta(anterior.concluidoEm!)}</h3>
+              {conjuntoMudou(anterior.conteudoUsado, ultimo.conteudoUsado) ? (
+                <p className="mt-2 max-w-[38rem]">
+                  Algumas afirmações ou a escala mudaram entre as duas aplicações. Compare com cuidado.
+                </p>
+              ) : null}
+              <ul className="mt-4 border-t border-cinza-claro">
+                <li className="flex justify-between border-b border-cinza-claro py-3">
+                  <span className="font-semibold">Índice</span>
+                  <span>{comparacao.indice === null ? 'Sem comparação' : formatarDiferenca(comparacao.indice)}</span>
                 </li>
-              ))}
-            </ol>
-          </div>
-        ) : null}
-      </Secao>
+                {comparacao.dimensoes.map((item) => (
+                  <li key={item.dimensao} className="flex justify-between border-b border-cinza-claro py-3">
+                    <span>{item.dimensao}</span>
+                    <span>{item.diferenca === null ? 'Sem comparação' : formatarDiferenca(item.diferenca)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {concluidos.length > 1 ? (
+            <div className="mt-10">
+              <h3 className="text-[1.375rem]">Aplicações</h3>
+              <ol className="mt-4 border-t border-cinza-claro">
+                {concluidos.map((diagnostico) => (
+                  <li key={diagnostico.id} className="flex flex-wrap justify-between gap-x-6 border-b border-cinza-claro py-3">
+                    <span>{dataCurta(diagnostico.concluidoEm!)}</span>
+                    <span>
+                      {diagnostico.resultado?.indice === null || diagnostico.resultado === null
+                        ? 'Sem Índice'
+                        : `Índice ${diagnostico.resultado.indice}${diagnostico.resultado.provisorio ? ', provisório' : ''}`}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+        </Secao>
       ) : null}
     </>
   );

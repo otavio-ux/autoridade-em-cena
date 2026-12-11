@@ -17,11 +17,14 @@ import { COOKIE_DA_PREVIA, modoDePrevia } from './ambiente';
 import {
   FalhaNoBanco,
   type Acesso,
+  type FimDaGeracao,
   type FonteDaSessao,
   type FonteDoConteudo,
   type FonteDoDiagnostico,
   type FonteDoServidor,
+  type FonteDoUsoDeIa,
   type Perfil,
+  type TarefaDeIa,
 } from './fontes';
 
 /**
@@ -40,6 +43,13 @@ interface Estado {
   conteudos: Conteudo[];
   historico: Map<string, VersaoDoConteudo[]>;
   diagnosticos: Diagnostico[];
+  geracoes: {
+    id: string;
+    tarefa: TarefaDeIa;
+    etapa: number;
+    situacao: 'em_andamento' | FimDaGeracao['situacao'];
+    custoUsd: number;
+  }[];
 }
 
 interface ItemDoDocumento {
@@ -115,6 +125,7 @@ function estadoInicial(): Estado {
     codigos: new Map(),
     ...conteudosIniciais(agora.toISOString()),
     diagnosticos: [],
+    geracoes: [],
   };
 }
 
@@ -280,6 +291,8 @@ function fonteDoDiagnosticoDaPrevia(logado: () => boolean): FonteDoDiagnostico {
         iniciadoEm: agora,
         atualizadoEm: agora,
         concluidoEm: null,
+        interpretacao: null,
+        interpretacaoGeradaEm: null,
       });
       marcarEtapa(false);
       return id;
@@ -304,6 +317,28 @@ function fonteDoDiagnosticoDaPrevia(logado: () => boolean): FonteDoDiagnostico {
     async escolherPrioridades(id, prioridades) {
       exigir();
       doMomento(id, true).prioridadesEscolhidas = prioridades ? [...prioridades] : null;
+    },
+  };
+}
+
+const LIMITE_DA_PREVIA = 3;
+
+function fonteDoUsoDeIaDaPrevia(): FonteDoUsoDeIa {
+  return {
+    async minhasGeracoes(etapa) {
+      const usadas = estado().geracoes.filter((geracao) => geracao.etapa === etapa && geracao.situacao === 'concluida').length;
+      return { usadas, limite: LIMITE_DA_PREVIA };
+    },
+    async usoDoMes() {
+      const geracoes = estado().geracoes;
+      return {
+        concluidas: geracoes.filter((geracao) => geracao.situacao === 'concluida').length,
+        falhas: geracoes.filter((geracao) => geracao.situacao === 'falhou').length,
+        pessoas: geracoes.length ? 1 : 0,
+        custoUsd: geracoes.reduce((total, geracao) => total + geracao.custoUsd, 0),
+        orcamentoUsd: 30,
+        limitePorEtapa: LIMITE_DA_PREVIA,
+      };
     },
   };
 }
@@ -352,6 +387,7 @@ export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
     },
     conteudo: fonteDoConteudoDaPrevia(logado),
     diagnostico: fonteDoDiagnosticoDaPrevia(logado),
+    ia: fonteDoUsoDeIaDaPrevia(),
   };
 }
 
@@ -381,6 +417,30 @@ export function fonteDoServidorDaPrevia(): FonteDoServidor {
       global.__estadoDaPrevia = estadoInicial();
     },
     async sincronizarPapeis() {},
+    async reservarGeracao(_usuarioId, tarefa, etapa) {
+      const geracoes = estado().geracoes;
+      if (geracoes.some((geracao) => geracao.tarefa === tarefa && geracao.situacao === 'em_andamento')) {
+        throw new FalhaNoBanco('previa_em_andamento', 'em_andamento');
+      }
+      if (geracoes.filter((geracao) => geracao.etapa === etapa && geracao.situacao === 'concluida').length >= LIMITE_DA_PREVIA) {
+        throw new FalhaNoBanco('previa_limite', 'limite_atingido');
+      }
+      const id = `00000000-0000-4000-b000-${String(geracoes.length + 1).padStart(12, '0')}`;
+      geracoes.push({ id, tarefa, etapa, situacao: 'em_andamento', custoUsd: 0 });
+      return id;
+    },
+    async finalizarGeracao(id, fim) {
+      const geracao = estado().geracoes.find((item) => item.id === id && item.situacao === 'em_andamento');
+      if (!geracao) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+      geracao.situacao = fim.situacao;
+      geracao.custoUsd = fim.custoUsd ?? 0;
+    },
+    async salvarInterpretacao(_usuarioId, diagnosticoId, interpretacao) {
+      const diagnostico = estado().diagnosticos.find((item) => item.id === diagnosticoId && item.concluidoEm);
+      if (!diagnostico) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+      diagnostico.interpretacao = structuredClone(interpretacao);
+      diagnostico.interpretacaoGeradaEm = new Date().toISOString();
+    },
   };
 }
 

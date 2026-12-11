@@ -75,7 +75,12 @@ export default async function ItemDoPainel({ params, searchParams }: PageProps<'
         />
       </Secao>
 
-      <Secao id="historico" titulo="Histórico" descricao="Cada mudança e cada aprovação ficam registradas. Uma versão antiga pode ser restaurada." semDivisoria>
+      <Secao
+        id="historico"
+        titulo="Histórico"
+        descricao="Cada mudança e cada aprovação ficam registradas. Uma versão antiga pode ser restaurada."
+        semDivisoria
+      >
         <ol className="mt-6 border-t border-cinza-claro">
           {historico.map((versao) => (
             <li key={versao.versao} className="border-b border-cinza-claro py-4">

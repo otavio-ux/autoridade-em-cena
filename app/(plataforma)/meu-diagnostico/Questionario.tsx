@@ -54,7 +54,9 @@ export function Questionario({
   const pendentes = useRef(new Map<string, Promise<boolean>>());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const erros = useRef(new Set<string>());
-  const salvos = useRef(new Map<string, string>(Object.entries(iniciais).map(([codigo, valor]) => [codigo, JSON.stringify(valor)])));
+  const salvos = useRef(
+    new Map<string, string>(Object.entries(iniciais).map(([codigo, valor]) => [codigo, JSON.stringify(valor)])),
+  );
   const atuais = useRef(valores);
   atuais.current = valores;
 
@@ -65,7 +67,10 @@ export function Questionario({
       timers.current.delete(codigo);
       const valor = atuais.current[codigo];
       const normalizado = typeof valor === 'string' ? valor.trim() : valor;
-      const enviar = normalizado === undefined || normalizado === '' || (Array.isArray(normalizado) && normalizado.length === 0) ? null : normalizado;
+      const enviar =
+        normalizado === undefined || normalizado === '' || (Array.isArray(normalizado) && normalizado.length === 0)
+          ? null
+          : normalizado;
       const assinatura = JSON.stringify(enviar ?? undefined);
       if (salvos.current.get(codigo) === assinatura && !erros.current.has(codigo)) return Promise.resolve(true);
 
@@ -188,7 +193,12 @@ export function Questionario({
         </p>
         <div className={anterior ? 'grid grid-cols-2 gap-2 sm:flex sm:gap-3' : 'flex'}>
           {anterior ? (
-            <button type="button" className="botao-secundario px-3 sm:px-6" disabled={saindo} onClick={() => irPara(anterior.href)}>
+            <button
+              type="button"
+              className="botao-secundario px-3 sm:px-6"
+              disabled={saindo}
+              onClick={() => irPara(anterior.href)}
+            >
               {anterior.rotulo}
             </button>
           ) : null}
@@ -220,7 +230,10 @@ function ItemDaEscala({
   aoMudar: (valor: RespostaDoItem) => void;
 }) {
   const opcoes: { valor: RespostaDoItem; rotulo: string }[] = [
-    ...(escala?.niveis ?? []).map((nivel) => ({ valor: nivel.valor, rotulo: `${nivel.valor}. ${primeiraMaiuscula(nivel.texto)}` })),
+    ...(escala?.niveis ?? []).map((nivel) => ({
+      valor: nivel.valor,
+      rotulo: `${nivel.valor}. ${primeiraMaiuscula(nivel.texto)}`,
+    })),
     { valor: 'na', rotulo: escala?.naoSeAplica ?? 'Ainda não tive oportunidade / não se aplica' },
   ];
   return (

@@ -64,7 +64,10 @@ export default async function ParteDoDiagnostico({ params }: PageProps<'/meu-dia
   const proximaParte = PARTES_DO_DIAGNOSTICO[posicao + 1];
   const anterior = anteriorParte ? { href: `/meu-diagnostico/responder/${anteriorParte.parte}`, rotulo: 'Voltar' } : null;
   const proxima = proximaParte
-    ? { href: `/meu-diagnostico/responder/${proximaParte.parte}`, rotulo: proximaParte.parte === 'revisao' ? 'Revisar e concluir' : 'Continuar' }
+    ? {
+        href: `/meu-diagnostico/responder/${proximaParte.parte}`,
+        rotulo: proximaParte.parte === 'revisao' ? 'Revisar e concluir' : 'Continuar',
+      }
     : { href: '/meu-diagnostico', rotulo: 'Concluir' };
 
   let perguntas: PerguntaDoQuestionario[] = [];
@@ -175,7 +178,10 @@ function Revisao({
             </span>
           </li>
           {dimensoes.map((dimensao) => (
-            <li key={dimensao.parte} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-cinza-claro py-4">
+            <li
+              key={dimensao.parte}
+              className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-cinza-claro py-4"
+            >
               <Link href={`/meu-diagnostico/responder/${dimensao.parte}`} className="link font-semibold">
                 {dimensao.dimensao}
               </Link>

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { InterpretacaoSalva } from './interpretacao/esquema';
 import {
   calcularIndice,
   CODIGOS_DOS_ITENS,
@@ -35,6 +36,9 @@ export interface Diagnostico {
   iniciadoEm: string;
   atualizadoEm: string;
   concluidoEm: string | null;
+  /** Leitura feita pela IA, quando a pessoa pediu. */
+  interpretacao: InterpretacaoSalva | null;
+  interpretacaoGeradaEm: string | null;
 }
 
 /** Resultado calculado no servidor na conclusão, com as regras do Documento-Mestre. */

@@ -21,16 +21,24 @@ export function MarcaDaSituacao({ situacao, comTexto = true }: { situacao: Situa
 }
 
 /** Quanto da seção já foi aprovado. Trilho cinza claro, preenchimento vinho (sem transparência). */
-export function BarraDeAprovacao({ aprovados, total }: { aprovados: number; total: number }) {
+export function BarraDeAprovacao({
+  aprovados,
+  total,
+  rotulo = 'Itens aprovados',
+}: {
+  aprovados: number;
+  total: number;
+  rotulo?: string;
+}) {
   const porcentagem = total ? Math.round((aprovados / total) * 100) : 0;
   return (
     <div
       role="meter"
-      aria-label="Itens aprovados"
+      aria-label={rotulo}
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={aprovados}
-      aria-valuetext={`${aprovados} de ${total} aprovados`}
+      aria-valuetext={rotulo === 'Itens aprovados' ? `${aprovados} de ${total} aprovados` : `${porcentagem}%`}
       className="h-1 w-full bg-cinza-claro"
     >
       <div className="h-1 bg-vinho" style={{ width: `${porcentagem}%` }} />
