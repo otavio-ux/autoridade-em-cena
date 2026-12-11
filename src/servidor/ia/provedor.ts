@@ -1,6 +1,7 @@
 import 'server-only';
 import { lerConfiguracaoDeIA, type ConfiguracaoDeIA } from '../../nucleo/ia/config';
 import type { DependenciasDeIA, PedidoAoProvedor, ProvedorDeIA, RespostaDoProvedor } from '../../nucleo/ia/tipos';
+import { DnaGeradoSchema, ITENS_DO_DNA, type DnaGerado } from '../../nucleo/dna/esquema';
 import { DIMENSOES } from '../../nucleo/indice';
 import { InterpretacaoSchema, type Interpretacao } from '../../nucleo/interpretacao/esquema';
 import { modoDePrevia } from '../ambiente';
@@ -53,13 +54,32 @@ function exemploDeInterpretacao(pedido: PedidoAoProvedor): Interpretacao {
   };
 }
 
+function exemploDeDna(): DnaGerado {
+  return {
+    mensagemCentral: '[Prévia local] A mensagem central da pessoa aparece aqui, em uma frase.',
+    itens: ITENS_DO_DNA.map((item) => ({
+      item,
+      texto: `[Prévia local] Texto de exemplo para ${item.toLowerCase()}, sem IA. Hipótese a validar.`,
+      origem: 'hipotese' as const,
+      base: '',
+    })),
+    pendencias: ['[Prévia local] O que falta validar aparece aqui.'],
+  };
+}
+
 const provedorDaPrevia: ProvedorDeIA = {
   nome: 'previa',
   async gerar(pedido): Promise<RespostaDoProvedor> {
-    if (pedido.esquema !== InterpretacaoSchema) throw new Error('prévia local: tarefa de IA sem exemplo');
+    const exemplo =
+      pedido.esquema === InterpretacaoSchema
+        ? exemploDeInterpretacao(pedido)
+        : pedido.esquema === DnaGeradoSchema
+          ? exemploDeDna()
+          : null;
+    if (!exemplo) throw new Error('prévia local: tarefa de IA sem exemplo');
     await new Promise((resolver) => setTimeout(resolver, 600));
     return {
-      texto: JSON.stringify(exemploDeInterpretacao(pedido)),
+      texto: JSON.stringify(exemplo),
       motivoDeParada: 'concluida',
       uso: { entrada: 0, saida: 0, cacheEscrita: 0, cacheLeitura: 0 },
       modelo: 'previa-local',

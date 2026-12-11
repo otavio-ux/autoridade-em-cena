@@ -11,6 +11,7 @@ import {
   type VersaoDoConteudo,
 } from '../nucleo/conteudo';
 import type { Diagnostico } from '../nucleo/diagnostico';
+import type { RespostasDeIdentidade, VersaoDoDna } from '../nucleo/dna';
 import { ehRespostaDoItem, limparRespostaDeContexto } from '../nucleo/indice';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
 import { COOKIE_DA_PREVIA, modoDePrevia } from './ambiente';
@@ -21,6 +22,7 @@ import {
   type FonteDaSessao,
   type FonteDoConteudo,
   type FonteDoDiagnostico,
+  type FonteDoDna,
   type FonteDoServidor,
   type FonteDoUsoDeIa,
   type Perfil,
@@ -50,6 +52,8 @@ interface Estado {
     situacao: 'em_andamento' | FimDaGeracao['situacao'];
     custoUsd: number;
   }[];
+  identidade: RespostasDeIdentidade;
+  dna: VersaoDoDna[];
 }
 
 interface ItemDoDocumento {
@@ -126,6 +130,8 @@ function estadoInicial(): Estado {
     ...conteudosIniciais(agora.toISOString()),
     diagnosticos: [],
     geracoes: [],
+    identidade: {},
+    dna: [],
   };
 }
 
@@ -343,6 +349,70 @@ function fonteDoUsoDeIaDaPrevia(): FonteDoUsoDeIa {
   };
 }
 
+function fonteDoDnaDaPrevia(): FonteDoDna {
+  const ultima = () => Math.max(0, ...estado().dna.map((versao) => versao.versao));
+  const marcarEtapa = (concluida: boolean) => {
+    const agora = new Date().toISOString();
+    const registro = estado().etapas.find((etapa) => etapa.etapa === 2);
+    if (!registro) estado().etapas.push({ etapa: 2, iniciadaEm: agora, concluidaEm: concluida ? agora : null });
+    else if (concluida && !registro.concluidaEm) registro.concluidaEm = agora;
+  };
+  return {
+    async questionario() {
+      return structuredClone(estado().identidade);
+    },
+    async salvarResposta(codigo, valor) {
+      if (!/^ID(0[1-9]|1[0-8])$/.test(codigo)) throw new FalhaNoBanco('previa_codigo', 'codigo_invalido');
+      if (valor === null) delete estado().identidade[codigo];
+      else estado().identidade[codigo] = structuredClone(valor);
+      marcarEtapa(false);
+    },
+    async versoes() {
+      return structuredClone([...estado().dna].sort((a, b) => b.versao - a.versao));
+    },
+    async salvarEditado(versaoBase, conteudo) {
+      if (ultima() === 0) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+      if (ultima() !== versaoBase) throw new FalhaNoBanco('previa_conflito', 'conflito_de_versao');
+      const versao = ultima() + 1;
+      estado().dna.push({
+        versao,
+        origem: 'edicao',
+        situacao: 'rascunho',
+        conteudo: structuredClone(conteudo),
+        modelo: null,
+        criadoEm: new Date().toISOString(),
+        aprovadoEm: null,
+      });
+      return versao;
+    },
+    async aprovar(versao) {
+      const alvo = estado().dna.find((item) => item.versao === versao);
+      if (!alvo) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
+      for (const item of estado().dna) {
+        if (item.situacao === 'aprovado' && item.versao !== versao)
+          Object.assign(item, { situacao: 'substituido', aprovadoEm: null });
+      }
+      Object.assign(alvo, { situacao: 'aprovado', aprovadoEm: new Date().toISOString() });
+      marcarEtapa(true);
+    },
+    async restaurar(versaoBase, versaoAntiga) {
+      if (ultima() !== versaoBase) throw new FalhaNoBanco('previa_conflito', 'conflito_de_versao');
+      const antiga = estado().dna.find((item) => item.versao === versaoAntiga);
+      if (!antiga) throw new FalhaNoBanco('previa_versao', 'versao_nao_encontrada');
+      const versao = ultima() + 1;
+      estado().dna.push({
+        ...structuredClone(antiga),
+        versao,
+        origem: 'restauracao',
+        situacao: 'rascunho',
+        criadoEm: new Date().toISOString(),
+        aprovadoEm: null,
+      });
+      return versao;
+    },
+  };
+}
+
 export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
   const loja = await cookies();
   const logado = () => loja.get(COOKIE_DA_PREVIA)?.value === PESSOA.id;
@@ -388,6 +458,7 @@ export async function fonteDaSessaoDaPrevia(): Promise<FonteDaSessao> {
     conteudo: fonteDoConteudoDaPrevia(logado),
     diagnostico: fonteDoDiagnosticoDaPrevia(logado),
     ia: fonteDoUsoDeIaDaPrevia(),
+    dna: fonteDoDnaDaPrevia(),
   };
 }
 
@@ -434,6 +505,19 @@ export function fonteDoServidorDaPrevia(): FonteDoServidor {
       if (!geracao) throw new FalhaNoBanco('previa_nao_encontrado', 'nao_encontrado');
       geracao.situacao = fim.situacao;
       geracao.custoUsd = fim.custoUsd ?? 0;
+    },
+    async salvarDnaGerado(_usuarioId, conteudo, modelo) {
+      const versao = Math.max(0, ...estado().dna.map((item) => item.versao)) + 1;
+      estado().dna.push({
+        versao,
+        origem: 'ia',
+        situacao: 'rascunho',
+        conteudo: structuredClone(conteudo),
+        modelo,
+        criadoEm: new Date().toISOString(),
+        aprovadoEm: null,
+      });
+      return versao;
     },
     async salvarInterpretacao(_usuarioId, diagnosticoId, interpretacao) {
       const diagnostico = estado().diagnosticos.find((item) => item.id === diagnosticoId && item.concluidoEm);

@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { z } from 'zod';
 import type { Conteudo, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
 import { lerRespostas, RESULTADO_SALVO, type Diagnostico } from '../nucleo/diagnostico';
+import { DnaSalvoSchema, lerRespostasDeIdentidade, type VersaoDoDna } from '../nucleo/dna';
 import { InterpretacaoSalvaSchema } from '../nucleo/interpretacao/esquema';
 import { DIMENSOES } from '../nucleo/indice';
 import { LIMITES_DA_ENTRADA } from '../nucleo/entrada';
@@ -16,6 +17,7 @@ import {
   type FonteDaSessao,
   type FonteDoConteudo,
   type FonteDoDiagnostico,
+  type FonteDoDna,
   type FonteDoServidor,
   type FonteDoUsoDeIa,
   type Perfil,
@@ -320,6 +322,73 @@ function fonteDoUsoDeIaDoSupabase(supabase: SupabaseClient): FonteDoUsoDeIa {
   };
 }
 
+const VERSAO_DO_DNA = z.object({
+  versao: z.number(),
+  origem: z.enum(['ia', 'edicao', 'restauracao']),
+  situacao: z.enum(['rascunho', 'aprovado', 'substituido']),
+  conteudo: z.unknown(),
+  modelo: z.string().nullable(),
+  criado_em: z.string(),
+  aprovado_em: z.string().nullable(),
+});
+
+function fonteDoDnaDoSupabase(supabase: SupabaseClient): FonteDoDna {
+  return {
+    async questionario() {
+      const { data, error } = await supabase.from('questionarios_de_identidade').select('respostas').maybeSingle();
+      if (error) throw falha('dna_questionario', error);
+      return lerRespostasDeIdentidade(data?.respostas ?? {});
+    },
+    async salvarResposta(codigo, valor) {
+      const { error } = await supabase.rpc('salvar_resposta_de_identidade', { p_codigo: codigo, p_valor: valor });
+      if (error) throw falha('dna_resposta', error);
+    },
+    async versoes() {
+      const { data, error } = await supabase
+        .from('versoes_do_dna')
+        .select('versao, origem, situacao, conteudo, modelo, criado_em, aprovado_em')
+        .order('versao', { ascending: false })
+        .limit(50);
+      if (error) throw falha('dna_versoes', error);
+      return z
+        .array(VERSAO_DO_DNA)
+        .parse(data ?? [])
+        .flatMap((linha): VersaoDoDna[] => {
+          const conteudo = DnaSalvoSchema.safeParse(linha.conteudo);
+          if (!conteudo.success) return [];
+          return [
+            {
+              versao: linha.versao,
+              origem: linha.origem,
+              situacao: linha.situacao,
+              conteudo: conteudo.data,
+              modelo: linha.modelo,
+              criadoEm: linha.criado_em,
+              aprovadoEm: linha.aprovado_em,
+            },
+          ];
+        });
+    },
+    async salvarEditado(versaoBase, conteudo) {
+      const { data, error } = await supabase.rpc('salvar_dna_editado', { p_versao_base: versaoBase, p_conteudo: conteudo });
+      if (error) throw falha('dna_editar', error);
+      return z.number().parse(data);
+    },
+    async aprovar(versao) {
+      const { error } = await supabase.rpc('aprovar_dna', { p_versao: versao });
+      if (error) throw falha('dna_aprovar', error);
+    },
+    async restaurar(versaoBase, versaoAntiga) {
+      const { data, error } = await supabase.rpc('restaurar_versao_do_dna', {
+        p_versao_base: versaoBase,
+        p_versao_antiga: versaoAntiga,
+      });
+      if (error) throw falha('dna_restaurar', error);
+      return z.number().parse(data);
+    },
+  };
+}
+
 export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
   // Ler os cookies primeiro marca a página como dinâmica (nunca pré-montada na publicação).
   const loja = await cookies();
@@ -432,6 +501,7 @@ export async function fonteDaSessaoDoSupabase(): Promise<FonteDaSessao> {
     conteudo: fonteDoConteudoDoSupabase(supabase),
     diagnostico: fonteDoDiagnosticoDoSupabase(supabase),
     ia: fonteDoUsoDeIaDoSupabase(supabase),
+    dna: fonteDoDnaDoSupabase(supabase),
   };
 }
 
@@ -550,6 +620,10 @@ export function fonteDoServidorDoSupabase(): FonteDoServidor {
         p_chamadas: fim.chamadas,
         p_erro: fim.erro,
       });
+    },
+
+    async salvarDnaGerado(usuarioId, conteudo, modelo) {
+      return z.number().parse(await rpc('salvar_dna_gerado', { p_usuario: usuarioId, p_conteudo: conteudo, p_modelo: modelo }));
     },
 
     async salvarInterpretacao(usuarioId, diagnosticoId, interpretacao) {

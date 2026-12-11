@@ -34,7 +34,7 @@ export default async function LayoutDaPlataforma({ children }: { children: React
   const contexto = await lerContexto().catch(() => null);
   const daEquipe = contexto ? podeEditar(contexto.perfil.papel) : false;
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <div className="moldura-da-plataforma min-h-dvh lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
       <a href="#conteudo" className="pular-para-o-conteudo">
         Pular para o conteúdo
       </a>

@@ -1,8 +1,8 @@
 'use client';
 
-import { CircleAlert, CircleCheck } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
+import { BarraDoQuestionario } from '@/src/interface/BarraDoQuestionario';
+import { useSalvamentoAutomatico } from '@/src/interface/useSalvamentoAutomatico';
 import type { RespostaDeContexto, RespostaDoItem } from '@/src/nucleo/indice';
 import { salvarRespostaAcao } from './acoes';
 
@@ -25,9 +25,6 @@ export type PerguntaDoQuestionario =
   | { tipo: 'item'; codigo: string; texto: string };
 
 type Valor = RespostaDoItem | RespostaDeContexto;
-type Situacao = 'salvando' | 'salvo' | 'erro';
-
-const ESPERA_DA_DIGITACAO = 1200;
 
 const primeiraMaiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
@@ -46,107 +43,8 @@ export function Questionario({
   anterior: { href: string; rotulo: string } | null;
   proxima: { href: string; rotulo: string };
 }) {
-  const router = useRouter();
-  const [valores, setValores] = useState<Record<string, Valor | undefined>>(iniciais);
-  const [situacoes, setSituacoes] = useState<Record<string, Situacao>>({});
-  const [mensagem, setMensagem] = useState<string | null>(null);
-  const [saindo, setSaindo] = useState(false);
-  const pendentes = useRef(new Map<string, Promise<boolean>>());
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const erros = useRef(new Set<string>());
-  const salvos = useRef(
-    new Map<string, string>(Object.entries(iniciais).map(([codigo, valor]) => [codigo, JSON.stringify(valor)])),
-  );
-  const atuais = useRef(valores);
-  atuais.current = valores;
-
-  const salvar = useCallback(
-    (codigo: string): Promise<boolean> => {
-      const timer = timers.current.get(codigo);
-      if (timer) clearTimeout(timer);
-      timers.current.delete(codigo);
-      const valor = atuais.current[codigo];
-      const normalizado = typeof valor === 'string' ? valor.trim() : valor;
-      const enviar =
-        normalizado === undefined || normalizado === '' || (Array.isArray(normalizado) && normalizado.length === 0)
-          ? null
-          : normalizado;
-      const assinatura = JSON.stringify(enviar ?? undefined);
-      if (salvos.current.get(codigo) === assinatura && !erros.current.has(codigo)) return Promise.resolve(true);
-
-      setSituacoes((antes) => ({ ...antes, [codigo]: 'salvando' }));
-      const promessa = salvarRespostaAcao(id, codigo, enviar)
-        .then((resultado) => {
-          if (resultado.ok) {
-            salvos.current.set(codigo, assinatura);
-            erros.current.delete(codigo);
-            setSituacoes((antes) => ({ ...antes, [codigo]: 'salvo' }));
-            return true;
-          }
-          erros.current.add(codigo);
-          setMensagem(resultado.mensagem);
-          setSituacoes((antes) => ({ ...antes, [codigo]: 'erro' }));
-          return false;
-        })
-        .catch(() => {
-          erros.current.add(codigo);
-          setMensagem('Não conseguimos salvar agora. Confira a conexão e tente de novo.');
-          setSituacoes((antes) => ({ ...antes, [codigo]: 'erro' }));
-          return false;
-        });
-      pendentes.current.set(codigo, promessa);
-      void promessa.finally(() => {
-        if (pendentes.current.get(codigo) === promessa) pendentes.current.delete(codigo);
-      });
-      return promessa;
-    },
-    [id],
-  );
-
-  const mudar = (codigo: string, valor: Valor | undefined, imediato: boolean) => {
-    atuais.current = { ...atuais.current, [codigo]: valor };
-    setValores(atuais.current);
-    if (imediato) {
-      void salvar(codigo);
-      return;
-    }
-    const timer = timers.current.get(codigo);
-    if (timer) clearTimeout(timer);
-    timers.current.set(
-      codigo,
-      setTimeout(() => void salvar(codigo), ESPERA_DA_DIGITACAO),
-    );
-  };
-
-  // Ao sair da página com texto ainda não enviado, o navegador avisa.
-  useEffect(() => {
-    const avisar = (evento: BeforeUnloadEvent) => {
-      if (timers.current.size > 0 || pendentes.current.size > 0) evento.preventDefault();
-    };
-    window.addEventListener('beforeunload', avisar);
-    return () => window.removeEventListener('beforeunload', avisar);
-  }, []);
-
-  async function irPara(destino: string) {
-    setSaindo(true);
-    setMensagem(null);
-    const codigos = new Set([...timers.current.keys(), ...erros.current]);
-    const resultados = await Promise.all([...[...codigos].map((codigo) => salvar(codigo)), ...pendentes.current.values()]);
-    if (resultados.every(Boolean)) {
-      router.push(destino);
-      return;
-    }
-    setSaindo(false);
-  }
-
-  const lista = Object.values(situacoes);
-  const status = lista.includes('erro')
-    ? 'erro'
-    : lista.includes('salvando') || saindo
-      ? 'salvando'
-      : lista.includes('salvo')
-        ? 'salvo'
-        : null;
+  const enviar = useCallback((codigo: string, valor: unknown) => salvarRespostaAcao(id, codigo, valor), [id]);
+  const { valores, mudar, salvar, irPara, status, mensagem, saindo } = useSalvamentoAutomatico<Valor>(iniciais, enviar);
 
   return (
     <div>
@@ -172,46 +70,14 @@ export function Questionario({
           </li>
         ))}
       </ol>
-
-      <div className="sticky bottom-0 -mx-5 mt-12 border-t border-cinza-claro bg-marfim px-5 py-4 sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0">
-        <p aria-live="polite" className="mb-3 flex min-h-6 items-center gap-2 text-[0.9375rem]">
-          {status === 'salvo' ? (
-            <>
-              <CircleCheck aria-hidden="true" size={18} strokeWidth={1.75} className="text-vinho" />
-              Respostas salvas.
-            </>
-          ) : status === 'salvando' ? (
-            'Salvando...'
-          ) : status === 'erro' ? (
-            <span className="flex items-center gap-2 text-vinho">
-              <CircleAlert aria-hidden="true" size={18} strokeWidth={1.75} />
-              {mensagem ?? 'Uma resposta não foi salva.'}
-            </span>
-          ) : (
-            'Cada resposta fica salva assim que você responde.'
-          )}
-        </p>
-        <div className={anterior ? 'grid grid-cols-2 gap-2 sm:flex sm:gap-3' : 'flex'}>
-          {anterior ? (
-            <button
-              type="button"
-              className="botao-secundario px-3 sm:px-6"
-              disabled={saindo}
-              onClick={() => irPara(anterior.href)}
-            >
-              {anterior.rotulo}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={`botao-principal ${anterior ? 'px-3 sm:px-6' : 'w-full sm:w-auto'}`}
-            disabled={saindo}
-            onClick={() => irPara(proxima.href)}
-          >
-            {saindo ? 'Salvando...' : status === 'erro' ? 'Tentar de novo e continuar' : proxima.rotulo}
-          </button>
-        </div>
-      </div>
+      <BarraDoQuestionario
+        status={status}
+        mensagem={mensagem}
+        saindo={saindo}
+        anterior={anterior}
+        proxima={proxima}
+        irPara={(destino) => void irPara(destino)}
+      />
     </div>
   );
 }

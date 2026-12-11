@@ -1,6 +1,7 @@
 import 'server-only';
 import type { Conteudo, Papel, ResumoDoConteudo, VersaoDoConteudo } from '../nucleo/conteudo';
 import type { Diagnostico, ResultadoSalvo } from '../nucleo/diagnostico';
+import type { DnaSalvo, RespostaDeIdentidade, RespostasDeIdentidade, VersaoDoDna } from '../nucleo/dna';
 import type { InterpretacaoSalva } from '../nucleo/interpretacao/esquema';
 import type { Dimensao, RespostaDeContexto, RespostaDoItem } from '../nucleo/indice';
 import type { RegistroDeEtapa } from '../nucleo/jornada';
@@ -52,6 +53,19 @@ export interface FonteDaSessao {
   diagnostico: FonteDoDiagnostico;
   /** Uso da IA: o da pessoa, e o do mês para a equipe. */
   ia: FonteDoUsoDeIa;
+  /** Questionário de identidade e versões do DNA da própria pessoa. */
+  dna: FonteDoDna;
+}
+
+export interface FonteDoDna {
+  questionario(): Promise<RespostasDeIdentidade>;
+  /** Salva uma resposta; null apaga. */
+  salvarResposta(codigo: string, valor: RespostaDeIdentidade | null): Promise<void>;
+  /** Da mais recente para a mais antiga. */
+  versoes(): Promise<VersaoDoDna[]>;
+  salvarEditado(versaoBase: number, conteudo: DnaSalvo): Promise<number>;
+  aprovar(versao: number): Promise<void>;
+  restaurar(versaoBase: number, versaoAntiga: number): Promise<number>;
 }
 
 export interface UsoDoMes {
@@ -145,6 +159,8 @@ export interface FonteDoServidor {
   reservarGeracao(usuarioId: string, tarefa: TarefaDeIa, etapa: number): Promise<string>;
   finalizarGeracao(id: string, fim: FimDaGeracao): Promise<void>;
   salvarInterpretacao(usuarioId: string, diagnosticoId: string, interpretacao: InterpretacaoSalva): Promise<void>;
+  /** Grava o DNA gerado pela IA como versão nova e devolve o número. */
+  salvarDnaGerado(usuarioId: string, conteudo: DnaSalvo, modelo: string): Promise<number>;
 }
 
 /** Recusas que o próprio banco explica (funções do painel e do login). */

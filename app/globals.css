@@ -318,6 +318,40 @@
   }
 }
 
+/* Impressão (DNA em PDF pelo navegador): só o conteúdo, sem menu nem botões. */
+@media print {
+  html,
+  body {
+    background-color: transparent;
+  }
+
+  aside,
+  header.sticky,
+  .pular-para-o-conteudo,
+  .nao-imprimir,
+  form {
+    display: none !important;
+  }
+
+  .moldura-da-plataforma {
+    display: block !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  section {
+    break-inside: auto;
+  }
+
+  dt,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+}
+
 @keyframes gaveta-desce {
   from {
     transform: translateY(-0.75rem);
